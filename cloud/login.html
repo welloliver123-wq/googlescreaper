@@ -1,15 +1,53 @@
-<!doctype html><html lang="pt-BR"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
 <title>Entrar · Listas de empresas</title>
+<link rel="icon" href="/app/img/favicon.png">
 <style>
-*{box-sizing:border-box} body{margin:0;min-height:100dvh;display:grid;place-items:center;background:#eff4f9;color:#172b45;font:16px system-ui}
-main{width:min(400px,94vw);padding:36px;background:white;border:1px solid #dde4ef;border-radius:22px;box-shadow:0 14px 45px #2649780d}
-h1{font-size:24px;margin:16px 0 26px}label{font-size:14px;font-weight:600;display:block;margin:16px 0}
-input,button{display:block;font:inherit;padding:13px;width:100%;border-radius:10px;border:1px solid #bcc9db;margin-top:7px}
-button{background:#175fcc;color:white;font-weight:600;cursor:pointer;margin-top:24px}button:disabled{opacity:.7}
-output{display:block;color:#942e24;margin-top:12px;font-size:14px}small{color:#526680}
-</style></head><body><main><img src="/app/img/logo.png" alt="" height="44"><h1>Listas de empresas</h1>
-<small>Acesso restrito a contas autorizadas</small>
-<form method="post"><label>E-mail<input type="email" name="email" autocomplete="username" required maxlength="254"></label>
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px 16px;color:#152a42;
+font:15px/1.45 system-ui,sans-serif;background:radial-gradient(ellipse at 25% 10%,#e3edff,transparent 60%),radial-gradient(ellipse at 85% 90%,#dff5ef,transparent 65%),#f4f7fc}
+main{width:min(432px,100%);padding:clamp(22px,6vw,36px);background:white;border:1px solid #dce5f0;border-radius:24px;box-shadow:0 18px 64px #17365312}
+header{display:flex;align-items:center;gap:12px;margin-bottom:24px}
+h1{font-size:22px;letter-spacing:-.65px;line-height:1.2;margin:0}
+nav{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#eef2f8;padding:4px;border-radius:13px}
+nav a{text-decoration:none;text-align:center;color:#475e76;padding:10px 3px;font-size:14px;font-weight:600;border-radius:10px}
+nav a[aria-current]{background:white;box-shadow:0 1px 5px #183d6620;color:#1059bf}
+p,small{color:#51657b;font-size:14px}
+p{margin:18px 0}
+label{display:block;font-size:14px;font-weight:600;margin-top:17px}
+input,button{display:block;font:inherit;font-size:16px;padding:12px;width:100%;border-radius:11px;border:1px solid #bdcadb;margin-top:6px;color:inherit}
+input{font-weight:400}
+input::placeholder{color:#78899b}
+button{background:#145ec7;color:#fff;font-weight:600;cursor:pointer;margin-top:22px;border-color:transparent}
+button:hover{background:#104d9e}button:disabled{opacity:.65;cursor:progress}
+a:focus-visible,input:focus,button:focus-visible{outline:3px solid #99c9ff;outline-offset:2px}
+small{display:block;font-size:13px;margin-top:6px}
+output:not(:empty){display:block;color:#9a2b29;background:#fff1ed;padding:12px 14px;margin-top:16px;font-size:14px;border-radius:10px}
+output.success:not(:empty){color:#155843;background:#e4f7f0}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header><img src="/app/img/logo.png" width="39" height="43" alt=""><h1>Listas de empresas</h1></header>
+<nav aria-label="Acesso">
+<a href="#entrar" id="signin" aria-current="page">Entrar</a>
+<a href="#criar" id="register">Criar acesso</a>
+</nav>
+<p id="hint">Entre para pesquisar empresas e acessar suas listas.</p>
+<form method="post">
+<label>E-mail<input type="email" name="email" autocomplete="username" placeholder="seu@email.com" required maxlength="254" autocapitalize="none"></label>
 <label>Senha<input type="password" name="password" autocomplete="current-password" required></label>
-<button>Entrar</button><output role="alert"></output></form></main><script src="/login.js"></script></body></html>
+<small id="rule" hidden>Use pelo menos 10 caracteres.</small>
+<label id="repeat" hidden>Confirmar senha<input type="password" name="confirmation" autocomplete="new-password" disabled></label>
+<button type="submit">Entrar</button>
+<output role="status" aria-live="polite"></output>
+</form>
+</main>
+<script src="/login.js"></script>
+</body>
+</html>

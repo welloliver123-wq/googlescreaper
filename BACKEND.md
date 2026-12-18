@@ -11,16 +11,19 @@ Sem um coletor ligado, as pesquisas ficam na fila. O site e as consultas ao hist
 ## 1. Supabase
 
 1. Em um projeto dedicado, abra o SQL Editor. Execute uma vez [001_buscas.sql](supabase/migrations/001_buscas.sql) com o papel administrador do projeto. Não use um projeto que já tenha objetos com os mesmos nomes.
-2. Em Authentication, desative cadastro público e login anônimo. Crie dois usuários confirmados com senhas distintas e fortes. Um é sua conta de acesso ao site e o outro é uma conta exclusiva do coletor. Copie os dois UUIDs.
-3. Substitua os dois textos abaixo pelos UUIDs corretos e execute o trecho no SQL Editor. Nunca use o mesmo usuário para as duas funções.
+2. Mantenha o cadastro desativado durante a preparação. Desative login anônimo e mantenha a confirmação por e-mail ligada. Crie antes a conta técnica do coletor pelo painel administrativo. Use o UUID da conta técnica para conceder a permissão abaixo.
 
 ```sql
-insert into maps_private.accounts (uid,kind) values
-  ('UUID-DO-USUARIO','owner'),
-  ('UUID-DO-COLETOR','worker');
+insert into maps_private.accounts (uid,kind) values ('UUID-DO-COLETOR','worker');
 ```
 
-4. Mantenha apenas os esquemas habituais da Data API com public acessível. Não exponha maps_private. A chave publicável e o endereço do projeto ficam na tela de conexão do Supabase. Use a URL HTTPS do projeto sem barra final.
+3. Execute [002_cadastro.sql](supabase/migrations/002_cadastro.sql) uma vez. A regra bloqueia novos usuários fora da lista, inclusive pela API direta do Supabase, e mudanças de endereço. Ela só deve ser instalada em um projeto dedicado. Autorize cada endereço pelo SQL Editor, substituindo o exemplo abaixo. Nunca publique a lista de e-mails no Git.
+
+```sql
+insert into maps_private.invites(email) values (lower(trim('usuario@example.org')));
+```
+
+4. Em Authentication, URL Configuration, configure Site URL com a URL HTTPS do site terminada em /login.html. Só depois de testar a regra, ative Allow new users to sign up, mantendo Confirm email ligado. Abra /login.html#criar e escolha uma senha de pelo menos dez caracteres. O link recebido por e-mail confirma o cadastro e libera o acesso às próprias buscas. O [serviço padrão de e-mail do Supabase](https://supabase.com/docs/guides/auth/auth-smtp) só envia para integrantes da equipe e limita a quantidade de mensagens. Para outros endereços configure SMTP próprio. Mantenha apenas os esquemas habituais da Data API com public acessível. Não exponha maps_private. Use a URL HTTPS do projeto Supabase sem barra final nas variáveis.
 5. Para desabilitar uma conta preservando dados, bloqueie a autenticação no painel e invalide suas sessões. O token de acesso já emitido pode durar até expirar. Não remova a linha de accounts nem exclua a conta sem backup, pois isso apaga suas buscas em cascata.
 
 ## 2. GitHub e Vercel
@@ -62,6 +65,7 @@ Todos os pedidos usam a mesma origem HTTPS. POST usa application/json. A funçã
 | Método | Caminho | Ação |
 | --- | --- | --- |
 | POST | /api/jobs?session=start | Entrar com email e password |
+| POST | /api/jobs?session=register | Cadastrar o e-mail autorizado com email e password e solicitar a confirmação |
 | POST | /api/jobs?session=end | Sair com corpo {} |
 | POST | /api/jobs | Criar uma busca |
 | GET | /api/jobs | Histórico da conta |

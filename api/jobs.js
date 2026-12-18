@@ -34,6 +34,23 @@ async function handler(req,res) {
     cookieName+"="+value+"; Secure; HttpOnly; Path=/; SameSite=Strict; Max-Age="+ttl);
   let token = headers.cookie?.match(/(?:^|;\s*)__Host-maps=([a-zA-Z0-9._-]+)(?:;|$)/)?.[1];
   const rpc = body => send("/rest/v1/rpc/maps_jobs",body,token);
+  if (method === "POST" && query.session === "register") {
+    const {email, password} = req.body;
+    if (typeof email !== "string" || email.length>254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
+        typeof password !== "string" || password.length<10 || Buffer.byteLength(password)>72)
+      return fail(res,400,"Confira o e-mail e use uma senha de pelo menos 10 caracteres e até 72 bytes.");
+    // Nunca encaminhar campos de permissão, metadados ou URLs enviados pelo navegador.
+    const result = await send("/auth/v1/signup",{email:email.trim().toLowerCase(),password});
+    if (result.status===429) return fail(res,429,"Limite de envios atingido. Confira o e-mail antes de tentar novamente mais tarde.");
+    if (!result.ok) {
+      const detail = await result.json().catch(()=>({}));
+      if (detail.code==="weak_password") return fail(res,422,"Escolha uma senha mais forte.");
+      if (detail.code==="signup_disabled") return fail(res,503,"Cadastro temporariamente indisponível.");
+      if (detail.code==="user_already_exists") return res.status(202).json({sent:true});
+      return fail(res,400,"Não foi possível iniciar o cadastro. Confira se usou o e-mail autorizado ou tente entrar.");
+    }
+    return res.status(202).json({sent:true});
+  }
   if (method === "POST" && query.session === "end") {
     setSession("",0);
     if (token) await send("/auth/v1/logout?scope=local",{},token).catch(()=>{});
@@ -45,7 +62,11 @@ async function handler(req,res) {
       return fail(res,400,"Informe seu e-mail e senha.");
     const login = await send("/auth/v1/token?grant_type=password",{email,password});
     if (login.status===429) return fail(res,429,"Aguarde antes de tentar novamente.");
-    if (!login.ok) return fail(res,401,"Acesso negado.");
+    if (!login.ok) {
+      const detail = await login.json().catch(()=>({}));
+      if (detail.code==="email_not_confirmed") return fail(res,401,"Confirme o e-mail pelo link recebido antes de entrar.");
+      return fail(res,401,"Confira o e-mail e a senha. Se for a primeira vez, escolha Criar acesso.");
+    }
     const session=await login.json();
     token=session.access_token;
     if (!token || !(await rpc({action:"session"})).ok) return fail(res,403,"Acesso negado.");

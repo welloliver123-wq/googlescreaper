@@ -22,6 +22,24 @@ test("Sem configuração, sem login ou com outra origem: recusar",async()=>{
   assert.equal((await request({method:"DELETE",headers:{origin:"https://elsewhere.example"}})).code,403);
   assert.equal((await request({method:"POST",headers:{"content-type":"text/plain"}})).code,400);
 });
+test("Cadastro exige origem válida e senha longa, sem encaminhar papéis ou retornar tokens",async t=>{
+  settings();
+  let calls=0;
+  t.mock.method(global,"fetch",async (url,options)=>{
+    calls++;
+    assert.equal(url,"https://example.supabase.co/auth/v1/signup");
+    assert.deepEqual(JSON.parse(options.body),{email:"teste@example.org",password:"uma senha ficticia"});
+    return Response.json({access_token:"not-for-client"});
+  });
+  const input={method:"POST",query:{session:"register"},body:{email:" Teste@Example.org ",password:"uma senha ficticia",kind:"worker",redirect_to:"https://other.example.org"}};
+  assert.equal((await request({...input,headers:{origin:"https://other.example.org"}})).code,403);
+  assert.equal((await request({...input,body:{email:"teste@example.org",password:"curta"}})).code,400);
+  const r=await request(input);
+  assert.equal(r.code,202);
+  assert.deepEqual(r.body,{sent:true});
+  assert.equal(r.headers["Set-Cookie"],undefined);
+  assert.equal(calls,1);
+});
 test("Acesso só com papel confirmado e cookie protegido",async t=>{
   settings();
   let allowed=false;
