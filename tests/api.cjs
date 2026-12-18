@@ -1,0 +1,69 @@
+const assert = require("node:assert/strict");
+const {test} = require("node:test");
+const handler = require("../api/jobs");
+const id="00000000-0000-0000-0000-000000000001";
+const settings=()=>{
+  process.env.SUPABASE_URL="https://example.supabase.co";
+  process.env.SUPABASE_PUBLISHABLE_KEY="sb_publishable_test";
+};
+async function request({method="GET",query={},body={},headers={}}={}) {
+  const res={
+    headers:{},setHeader(k,v){this.headers[k]=v;},
+    status(n){this.code=n;return this;}, json(data){this.body=data;}, end(data){this.body=data;}
+  };
+  await handler({method,query,body,headers:{host:"app.example",origin:"https://app.example","content-type":"application/json",...headers}},res);
+  return res;
+}
+test("Sem configuração, sem login ou com outra origem: recusar",async()=>{
+  delete process.env.SUPABASE_URL;
+  assert.equal((await request()).code,503);
+  settings();
+  assert.equal((await request()).code,401);
+  assert.equal((await request({method:"DELETE",headers:{origin:"https://elsewhere.example"}})).code,403);
+  assert.equal((await request({method:"POST",headers:{"content-type":"text/plain"}})).code,400);
+});
+test("Acesso só com papel confirmado e cookie protegido",async t=>{
+  settings();
+  let allowed=false;
+  t.mock.method(global,"fetch",async (url,options)=>{
+    if (url.endsWith("/auth/v1/token?grant_type=password")) return Response.json({access_token:"demo",expires_in:7200});
+    assert.equal(options.headers.Authorization,"Bearer demo");
+    return Response.json(allowed,{status:allowed?200:403});
+  });
+  const input={method:"POST",query:{session:"start"},body:{email:"a@example.com",password:"test"}};
+  assert.equal((await request(input)).code,403);
+  allowed=true;
+  const login=await request(input);
+  assert.equal(login.code,204);
+  assert.match(login.headers["Set-Cookie"],/__Host-maps=demo; Secure; HttpOnly; Path=\/; SameSite=Strict; Max-Age=3600/);
+  assert.equal(login.body,undefined);
+  const logout=await request({method:"POST",query:{session:"end"},headers:{cookie:"__Host-maps=demo"}});
+  assert.match(logout.headers["Set-Cookie"],/Max-Age=0/);
+});
+test("Fluxo HTTP, campos do CSV e erros sem dados privados",async t=>{
+  settings();
+  const headers={cookie:"__Host-maps=demo"};
+  t.mock.method(global,"fetch",async (url,options)=>{
+    assert.equal(url,"https://example.supabase.co/rest/v1/rpc/maps_jobs");
+    const data=JSON.parse(options.body);
+    switch (data.action) {
+      case "create": return Response.json({id});
+      case "list": return Response.json([{ID:id}]);
+      case "get": return Response.json({message:"internal"},{status:404});
+      case "download": return Response.json([{title:"=1+1",phone:"+55",latitude:"-23.1",private:"internal"}]);
+      case "delete": return Response.json(true);
+      default: throw Error();
+    }
+  });
+  assert.equal((await request({method:"POST",headers})).code,201);
+  assert.deepEqual((await request({headers})).body,[{ID:id}]);
+  const get=await request({headers,query:{id}});
+  assert.equal(get.code,404);
+  assert.doesNotMatch(get.body.message,/internal/);
+  const csv=await request({headers,query:{id,download:"1"}});
+  assert.equal(csv.headers["Cache-Control"],"private, no-store");
+  assert.match(csv.body,/"'=1\+1"/);
+  assert.match(csv.body,/"-23.1"/);
+  assert.doesNotMatch(csv.body,/internal/);
+  assert.equal((await request({method:"DELETE",headers,query:{id}})).code,200);
+});

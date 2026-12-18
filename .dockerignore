@@ -1,0 +1,4 @@
+**
+!worker/
+!worker/run.py
+!worker/Dockerfile

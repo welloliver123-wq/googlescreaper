@@ -1,0 +1,88 @@
+# Backend de listas de empresas
+
+## O que funciona onde
+
+O Windows já tem o mapa, o painel e o motor v1.18.1 locais. Abra Iniciar.cmd. Esses dados ficam em local/data. O login online é independente e começa sem pesquisas. Evite compartilhar a pasta local ou colocá-la em um diretório sincronizado.
+
+Na versão online o navegador acessa a Vercel por HTTPS. A função api/jobs.js trata a sessão do Supabase Auth e usa a Data API com o token do próprio usuário. O PostgreSQL autoriza cada ação, guarda a fila e os resultados. O processo worker/run.py recebe uma busca por vez, executa o motor oficial com Chromium, reduz os campos e devolve os resultados. Não há rota pública para o motor. A licença e os créditos estão em LICENSE e CREDITS.md. O [código do motor](https://github.com/gosom/google-maps-scraper/tree/v1.18.1) continua no projeto original.
+
+Sem um coletor ligado, as pesquisas ficam na fila. O site e as consultas ao histórico continuam independentes do computador. Para coletar com o PC desligado, mantenha o coletor em um ambiente Linux isolado de execução contínua. A Vercel atende requisições curtas e o banco mantém o estado entre elas. Consulte os [limites de duração das funções](https://vercel.com/docs/functions/limitations).
+
+## 1. Supabase
+
+1. Em um projeto dedicado, abra o SQL Editor. Execute uma vez [001_buscas.sql](supabase/migrations/001_buscas.sql) com o papel administrador do projeto. Não use um projeto que já tenha objetos com os mesmos nomes.
+2. Em Authentication, desative cadastro público e login anônimo. Crie dois usuários confirmados com senhas distintas e fortes. Um é sua conta de acesso ao site e o outro é uma conta exclusiva do coletor. Copie os dois UUIDs.
+3. Substitua os dois textos abaixo pelos UUIDs corretos e execute o trecho no SQL Editor. Nunca use o mesmo usuário para as duas funções.
+
+```sql
+insert into maps_private.accounts (uid,kind) values
+  ('UUID-DO-USUARIO','owner'),
+  ('UUID-DO-COLETOR','worker');
+```
+
+4. Mantenha apenas os esquemas habituais da Data API com public acessível. Não exponha maps_private. A chave publicável e o endereço do projeto ficam na tela de conexão do Supabase. Use a URL HTTPS do projeto sem barra final.
+5. Para desabilitar uma conta preservando dados, bloqueie a autenticação no painel e invalide suas sessões. O token de acesso já emitido pode durar até expirar. Não remova a linha de accounts nem exclua a conta sem backup, pois isso apaga suas buscas em cascata.
+
+## 2. GitHub e Vercel
+
+Na conta correta do GitHub, use repositório privado. Não envie local, .env, arquivos de dados, registros ou credenciais. Na Vercel, confira a conta e a equipe antes de importar. Escolha a raiz do repositório e o preset Other. O vercel.json usa o comando `node cloud/build.js` e publica somente public. A API Node fica em api/jobs.js. Use Node 24.x.
+
+Configure na Vercel, para produção, apenas as duas variáveis a seguir. Use um projeto Supabase separado para prévias ou não configure credenciais em prévias.
+
+| Variável | Valor esperado |
+| --- | --- |
+| SUPABASE_URL | https://REFERENCIA.supabase.co |
+| SUPABASE_PUBLISHABLE_KEY | Chave que começa com sb_publishable_ |
+
+Não configure senha do coletor, chave secreta ou service_role na Vercel. Ative proteções de tráfego para o login, limite solicitações de POST na borda e revise os limites do Supabase Auth. Aplique o deploy e abra /login.html. O mapa fica em / e o painel em /painel. A sessão dura no máximo uma hora neste aplicativo, depois entre de novo. O botão Sair encerra a sessão local do dispositivo. Uma resposta 503 indica configuração ausente ou inválida.
+
+## 3. Coletor
+
+**Windows já instalado**. Copie worker/config.example.json para local/worker.json. Edite apenas a cópia com os dois valores do Supabase e as credenciais da conta worker. Esse arquivo contém senha em texto simples. Mantenha-o em um perfil privado e fora de backups públicos. Para evitar gravar senha em arquivo, forneça os mesmos quatro valores por um gerenciador de segredos nas variáveis de ambiente do processo. Na pasta do projeto, execute no PowerShell e deixe o processo ativo.
+
+```powershell
+python -X utf8 -u worker/run.py
+```
+
+O coletor executa diretamente o binário de linha de comando. Não depende de Iniciar.cmd e não acessa o histórico local. Use Ctrl+C para encerrar, de preferência com a fila vazia. Uma interrupção abrupta marca a tentativa como falha após o prazo e permite uma nova solicitação manual.
+
+**Linux dedicado com Docker**. Use um host de arquitetura amd64. Crie um arquivo privado fora do repositório com as mesmas quatro variáveis, uma por linha no formato NOME=valor. Restrinja sua leitura ao operador. Na raiz do repositório, no Linux, ajuste o caminho do arquivo e execute após configurar o isolamento de rede.
+
+```sh
+docker build -f worker/Dockerfile -t maps-collector:local .
+docker run -d --name maps-collector --init --restart unless-stopped --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 --memory 2g --shm-size 512m --env-file /etc/maps-collector.env maps-collector:local
+```
+
+Não publique portas, não monte pastas com informações privadas e não use rede do host. Bloqueie no ambiente de hospedagem o acesso do contêiner à rede interna, loopback do host, redes privadas IPv4/IPv6 e endpoints de metadados de nuvem. Libere apenas a saída necessária, incluindo DNS e HTTPS para Supabase, serviços do Maps e instalação de navegador se necessária. Revise a versão e o digest da imagem antes de produção. O contêiner Linux não foi testado neste Windows.
+
+## 4. Contrato da API online
+
+Todos os pedidos usam a mesma origem HTTPS. POST usa application/json. A função retorna 401 sem sessão, 403 para origem ou papel recusado, 404 para dados indisponíveis, 422 para parâmetros recusados e 429 para cotas. Os pedidos do navegador usam cookie Secure, HttpOnly e SameSite=Strict. As rotas privadas não permitem cache.
+
+| Método | Caminho | Ação |
+| --- | --- | --- |
+| POST | /api/jobs?session=start | Entrar com email e password |
+| POST | /api/jobs?session=end | Sair com corpo {} |
+| POST | /api/jobs | Criar uma busca |
+| GET | /api/jobs | Histórico da conta |
+| GET | /api/jobs?id=UUID | Consultar o estado |
+| GET | /api/jobs?id=UUID&download=1 | Exportar CSV |
+| DELETE | /api/jobs?id=UUID | Apagar uma busca e seus resultados |
+
+Exemplo de pesquisa pelo site após o login, equivalente ao seguinte corpo JSON.
+
+```json
+{"name":"Cafeterias · São Paulo","keywords":["cafeterias na Avenida Paulista"],"lat":"-23.5614","lon":"-46.6559","lang":"pt","depth":1,"zoom":15,"radius":5000,"max_time":300,"email":false,"fast_mode":false}
+```
+
+A interface recebe dez campos por empresa, incluindo coordenadas, telefone e site. Não envia ao banco avaliações textuais, imagens nem e-mails. Foram definidos até três termos por busca, três buscas abertas e dez por hora por conta, até uma hora por busca e até 600 registros e cerca de 1,95 MB por resultado. Um resultado excessivo falha por inteiro. Cancelar remove a tarefa e o processo verifica o cancelamento aproximadamente a cada dez segundos. A indicação API online mostra a disponibilidade do servidor web. Se a tarefa continuar na fila, verifique o coletor.
+
+## 5. Revisão de segurança e testes
+
+- O projeto original confia na máquina local. Não encaminhe as portas 8080 ou 8081 nem crie túneis para elas. Aplicativos locais podem acessar a API sem login. Na nuvem não existem /classic, a API original nem um proxy genérico.
+- O Supabase restringe o acesso direto com esquema privado, revogação de privilégios e RLS sem políticas de acesso direto. As funções com privilégios elevados têm caminho de busca fixo e verificam o UUID, o papel e a propriedade da pesquisa. A conta do coletor pode ler novas tarefas de todas as contas autorizadas. Proteja-a. A chave publicável sozinha não dá acesso às pesquisas. [RLS](https://supabase.com/docs/guides/database/postgres/row-level-security) e [privilégios de funções](https://supabase.com/docs/guides/database/functions).
+- O coletor aceita opções limitadas, sem comandos livres, proxies fornecidos pelo cliente ou coleta de e-mails. Visitas a sites externos aumentam o risco de requisições à rede interna. O isolamento de saída continua necessário. [Orientação da OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html).
+- Links Web aceitam HTTP e HTTPS. Os botões de exportação e o script Python tratam prefixos de fórmulas. Importar como texto é recomendado, especialmente com o CSV bruto original do modo local. [Riscos em CSV](https://owasp.org/www-community/attacks/CSV_Injection).
+- O serviço usa terceiros para mapas, geocodificação e fontes. Endereços consultados podem ser enviados ao Nominatim. O histórico online permanece até exclusão. Apagar uma pesquisa não elimina cópias já baixadas nem backups. Defina retenção e revise termos de uso e privacidade antes de operar.
+- Para repetir os testes, execute `node --test tests/api.cjs` e `node cloud/build.js`. O teste `node tests/db.cjs` usa @electric-sql/pglite 0.6.3, disponível como dependência de teste ou via PGLITE_PATH apontando para dist/index.cjs. Ele simula auth.uid() e executa a migração em PostgreSQL temporário.
+- Antes de liberar o sistema, teste login, criação de uma busca mínima, conclusão, exportação, saída e isolamento entre contas no projeto real. Os testes locais não substituem a validação do ambiente em produção.

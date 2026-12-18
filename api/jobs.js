@@ -1,0 +1,81 @@
+// Vercel Node.js. A autorização de cada operação também é conferida no PostgreSQL.
+const cookieName = "__Host-maps";
+const fields = ["title","category","phone","website","address","review_rating","review_count","latitude","longitude","link"];
+const fail = (res, status, message) => res.status(status).json({message});
+const cell = (value, key) => {
+  let s = String(value ?? "").replace(/[\0\r\n\t]/g, " ");
+  if (key === "latitude" || key === "longitude") s = Number.isFinite(Number(s)) ? String(Number(s)) : "";
+  else if (/^\s*[=+@\-＝＋－＠]/u.test(s)) s = "'" + s;
+  return '"' + s.replaceAll('"','""') + '"';
+};
+function csv(rows) {
+  return [fields.join(","), ...rows.map(r => fields.map(k => cell(r[k],k)).join(","))].join("\r\n");
+}
+async function handler(req,res) {
+  res.setHeader("Cache-Control","private, no-store");
+  res.setHeader("X-Content-Type-Options","nosniff");
+  const { SUPABASE_URL: base, SUPABASE_PUBLISHABLE_KEY: key } = process.env;
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(base) || !key?.startsWith("sb_publishable_"))
+    return fail(res,503,"Configure o Supabase.");
+  const {method,headers,query} = req;
+  if (!["GET","POST","DELETE"].includes(method)) return fail(res,405,"Método inválido.");
+  if ((method !== "GET" && headers.origin !== "https://" + headers.host) ||
+      (headers["sec-fetch-site"] && !["same-origin","none"].includes(headers["sec-fetch-site"])))
+    return fail(res,403,"Origem inválida.");
+  if (method === "POST" && (headers["content-type"]?.split(";")[0] !== "application/json" ||
+      !req.body || typeof req.body !== "object" || JSON.stringify(req.body).length > 4096))
+    return fail(res,400,"Corpo inválido.");
+  const send = (path, data, token) => fetch(base + path,{
+    method:"POST", redirect:"error", signal:AbortSignal.timeout(12000),
+    headers:{apikey:key,"Content-Type":"application/json",...(token ? {Authorization:"Bearer "+token} : {})},
+    body: JSON.stringify(data)
+  });
+  const setSession = (value, ttl) => res.setHeader("Set-Cookie",
+    cookieName+"="+value+"; Secure; HttpOnly; Path=/; SameSite=Strict; Max-Age="+ttl);
+  let token = headers.cookie?.match(/(?:^|;\s*)__Host-maps=([a-zA-Z0-9._-]+)(?:;|$)/)?.[1];
+  const rpc = body => send("/rest/v1/rpc/maps_jobs",body,token);
+  if (method === "POST" && query.session === "end") {
+    setSession("",0);
+    if (token) await send("/auth/v1/logout?scope=local",{},token).catch(()=>{});
+    return res.status(204).end();
+  }
+  if (method === "POST" && query.session === "start") {
+    const {email,password} = req.body;
+    if (typeof email !== "string" || typeof password !== "string" || !password || email.length>254)
+      return fail(res,400,"Informe seu e-mail e senha.");
+    const login = await send("/auth/v1/token?grant_type=password",{email,password});
+    if (login.status===429) return fail(res,429,"Aguarde antes de tentar novamente.");
+    if (!login.ok) return fail(res,401,"Acesso negado.");
+    const session=await login.json();
+    token=session.access_token;
+    if (!token || !(await rpc({action:"session"})).ok) return fail(res,403,"Acesso negado.");
+    setSession(token,Math.min(3600,Number(session.expires_in)||1800));
+    return res.status(204).end();
+  }
+  if (!token) return fail(res,401,"Entre para continuar.");
+  const id=query.id;
+  if (id!==undefined && (typeof id!=="string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)))
+    return fail(res,400,"Identificador inválido.");
+  if ((method==="DELETE" || query.download) && !id) return fail(res,400,"Informe a busca.");
+  const action=method==="POST" ? "create" : method==="DELETE" ? "delete" :
+    query.download==="1" ? "download" : id ? "get" : "list";
+  const r=await rpc({action,job_id:id,params:action==="create"?req.body:undefined});
+  if (!r.ok) {
+    const errors={400:"Confira os dados.",401:"Sessão expirada.",403:"Acesso negado.",404:"Busca indisponível.",
+      422:"Use até três termos, sem URLs, e limite o tempo a 60 minutos.",429:"Limite de 3 buscas em aberto ou 10 por hora."};
+    return fail(res,errors[r.status]?r.status:502,errors[r.status]||"Falha ao consultar o serviço.");
+  }
+  const data=await r.json();
+  if (action==="download") {
+    const output=csv(data);
+    if (Buffer.byteLength(output)>4000000) return fail(res,413,"Arquivo muito grande.");
+    res.setHeader("Content-Type","text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition",'attachment; filename="empresas.csv"');
+    return res.status(200).end(output);
+  }
+  return res.status(action==="create"?201:200).json(data);
+}
+module.exports = async (req,res) => {
+  try { await handler(req,res); }
+  catch { return fail(res,502,"Não foi possível concluir a operação."); }
+};

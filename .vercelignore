@@ -1,0 +1,15 @@
+local/
+work/
+.env*
+*.csv
+*.db*
+*.log
+*.py
+*.cmd
+tests/
+supabase/
+scripts/
+worker/
+.claude/
+public/
+*.md
