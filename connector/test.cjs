@@ -62,3 +62,22 @@ test("Identificador local usa pn no WhatsApp Web e não confunde o LID com um te
   assert.equal((await wa.info("101@lid")).phone,"");
   assert.equal((await wa.info("5511900000001@c.us")).phone,"5511900000001");
 });
+test("No Windows o perfil do Chrome usa um caminho curto e separado por usuário",()=>{
+  const {profilePath}=require("./whatsapp.cjs"),path=require("node:path");
+  const user="00000000-0000-0000-0000-000000000001",other=user.replace(/1$/,"2");
+  const base=path.resolve("p".repeat(135),user),root=path.resolve("test-local");
+  const profile=profilePath(base,user,root,"win32");
+  assert.equal(profile,path.join(root,"ListasEmpresas","WhatsApp",user));
+  assert.notEqual(profile,profilePath(base,other,root,"win32"));
+  assert.throws(()=>profilePath(base,"../teste",root,"win32"));
+  assert.equal(profilePath(base,user,root,"linux"),path.join(base,"profile"));
+});
+test("Cancelar a conexão durante uma nova tentativa impede reabertura",async()=>{
+  const {Channel}=require("./whatsapp.cjs");
+  const wa=new Channel(null,new Queue(":memory:"));
+  wa.status="starting";wa.client={destroy:async()=>{}};
+  let count=0;wa.start=()=>{count++;};
+  const pending=wa.reopen(wa.client);
+  await wa.disconnect();await pending;
+  assert.equal(count,0);assert.equal(wa.status,"offline");
+});

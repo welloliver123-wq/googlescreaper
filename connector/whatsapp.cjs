@@ -5,12 +5,23 @@ const {Client,LocalAuth,MessageMedia}=require("whatsapp-web.js");
 const QR=require("qrcode");
 const {ensure}=require("./queue.cjs");
 const direct=id=>typeof id==="string"&&/^\d+@(c\.us|lid)$/.test(id);
+// O Chrome precisa de espaço para os arquivos do IndexedDB abaixo de session/Default.
+function profilePath(folder,user,localRoot=process.env.LOCALAPPDATA,platform=process.platform){
+  const old=path.join(folder,"profile");
+  if(platform!=="win32"||!localRoot)return old;
+  ensure(/^[0-9a-f-]{36}$/i.test(user));
+  const short=path.join(localRoot,"ListasEmpresas","WhatsApp",user);
+  // Preserve instalações antigas que já conseguiram criar o banco do WhatsApp.
+  const db=path.join(old,"session","Default","IndexedDB","https_web.whatsapp.com_0.indexeddb.leveldb","CURRENT");
+  if(!fs.existsSync(short)&&fs.existsSync(db))return old;
+  return short;
+}
 class Channel{
   constructor(folder,queue){this.folder=folder;this.queue=queue;this.status="offline";this.epoch=0;}
   summary(showQR=false){
     return {status:this.status,number:this.number||"",qr:showQR&&this.status==="qr"?this.qr:undefined};
   }
-  start(){
+  start(retry=true){
     if(this.client||this.status==="starting")return this.summary(true);
     const executablePath=[process.env.CHROME_PATH,
       path.join(process.env.PROGRAMFILES||"","Google/Chrome/Application/chrome.exe"),
@@ -42,8 +53,12 @@ class Channel{
       this.number=client.info?.wid?.user||"";
       update(this.number?"ready":"error");
     });
-    client.on("auth_failure",()=>this.failed(client));
-    client.on("disconnected",()=>this.failed(client));
+    client.on("auth_failure",()=>this.failed(client,"autenticação"));
+    client.on("disconnected",reason=>{
+      // Uma tentativa anterior sem leitura do QR pode encerrar a sessão ao reabrir.
+      if(reason==="LOGOUT"&&retry&&this.status==="starting")return this.reopen(client);
+      this.failed(client,reason==="Max qrcode retries reached"?"QR expirado":"desconexão");
+    });
     client.on("message",async msg=>{
       if(!direct(msg.from)||! /^(sair|pare|parar|stop|cancelar|remover|descadastrar)[.! ]*$/i.test(msg.body?.trim()))return;
       try{
@@ -52,15 +67,31 @@ class Channel{
         this.queue.stop(phone);
       }catch{this.queue.pauseAll();}
     });
-    client.initialize().catch(()=>this.failed(client));
+    client.initialize().catch(error=>{
+      if(retry&&this.status==="starting"&&/detached Frame|Execution context was destroyed|Navigating frame was detached/i.test(error?.message||""))
+        return this.reopen(client);
+      this.failed(client,"inicialização");
+    });
     const timeout=setTimeout(()=>{
-      if(this.client===client&&["starting","syncing"].includes(this.status))this.failed(client);
+      if(this.client===client&&["starting","syncing"].includes(this.status))this.failed(client,"tempo limite");
     },120000);
     timeout.unref();
     return this.summary();
   }
-  failed(client){
+  async reopen(client){
     if(this.client!==client)return;
+    const epoch=++this.epoch;
+    this.client=null;this.qr=null;
+    await client.destroy().catch(()=>{});
+    // Aguarde o fechamento do Chrome e a limpeza da sessão inválida pelo LocalAuth.
+    await new Promise(resolve=>setTimeout(resolve,1800));
+    if(this.epoch!==epoch||this.status!=="starting")return;
+    this.status="offline";
+    try{this.start(false);}catch{this.status="error";this.queue.pauseAll();}
+  }
+  failed(client,stage="QR"){
+    if(this.client!==client)return;
+    console.error(new Date().toISOString(),"Conexão interrompida durante",stage);
     this.status="error";this.qr=null;this.client=null;this.number=null;
     this.queue.pauseAll();client.destroy().catch(()=>{});
   }
@@ -127,4 +158,4 @@ async function contactPhone(client,id){
   const phone=remote?.split("@")[0]||"";
   return /^[1-9]\d{7,14}$/.test(phone)?phone:"";
 }
-module.exports={Channel};
+module.exports={Channel,profilePath};

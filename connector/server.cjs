@@ -5,7 +5,7 @@ const readline=require("node:readline");
 const fs=require("node:fs"),path=require("node:path");
 const {randomBytes}=require("node:crypto");
 const {Queue,ensure}=require("./queue.cjs");
-const {Channel}=require("./whatsapp.cjs");
+const {Channel,profilePath}=require("./whatsapp.cjs");
 const site="https://googlescreaper.vercel.app";
 const port=8794;
 const accounts=new Map(),sessions=new Map();
@@ -52,7 +52,7 @@ async function pair(code){
     const folder=path.join(base,user);
     fs.mkdirSync(folder,{recursive:true});
     const queue=new Queue(path.join(folder,"campaigns.sqlite"));
-    const wa=new Channel(path.join(folder,"profile"),queue);
+    const wa=new Channel(profilePath(folder,user),queue);
     a={queue,wa,profile:randomBytes(16).toString("hex")};accounts.set(user,a);
   }
   const previous=a.key;
