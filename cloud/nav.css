@@ -1,0 +1,72 @@
+body[data-area]{--rail:224px;margin-left:var(--rail);min-width:0}
+body[data-area].railSmall{--rail:72px}
+#rail,#railMobile{box-sizing:border-box;font:14px/1.4 "Segoe UI",system-ui,sans-serif;color:white;text-align:left}
+#rail{position:fixed;inset:0 auto 0 0;width:var(--rail);background:linear-gradient(175deg,#132b4c 0%,#102342 43%,#0e1f38 100%);display:flex;flex-direction:column;gap:20px;padding:0 13px 15px;z-index:1200;overflow:auto;scrollbar-width:thin}
+#rail .rail-top{display:flex;align-items:center;justify-content:space-between;padding:22px 10px 20px;border-bottom:1px solid #ffffff1a}
+#rail .rail-top a{display:flex;align-items:center;gap:12px;color:white;font-size:17px;line-height:1.08;font-weight:700;letter-spacing:-.4px;text-decoration:none}
+#rail .rail-top img{object-fit:contain;flex:none}
+#rail nav,#rail .rail-end{display:flex;flex-direction:column;gap:6px}
+#rail .rail-end{margin-top:auto;border-top:1px solid #ffffff1a;padding-top:12px}
+#rail .rail-divider{height:1px;background:#ffffff1a;margin:11px 0}
+#rail button,#railMobile button{appearance:none;cursor:pointer;border:0;font:inherit;color:inherit;background:transparent;display:flex;align-items:center;justify-content:center;padding:9px;border-radius:10px}
+#rail .rail-link{display:flex;align-items:center;justify-content:flex-start;gap:12px;text-align:left;min-height:46px;margin:0;padding:10px 12px;font:600 14px/1.4 "Segoe UI",system-ui,sans-serif;color:#ccdaec;background:transparent;border:0;text-decoration:none;border-radius:10px;white-space:nowrap}
+#rail .rail-link:hover,#rail button:hover,#railMobile button:hover{color:white;background:#ffffff12}
+#rail .rail-link[aria-current]{color:#fff;background:#2568d4;box-shadow:0 3px 10px #0001}
+#rail .rail-link span{padding:0;background:none;border:0;border-radius:0;font:inherit;color:inherit}
+#rail .rail-link[hidden],#rail #railClose,#railMobile,#railShade[hidden]{display:none}
+#rail svg,#railMobile svg{width:20px;height:20px;flex:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;fill:none}
+#rail :focus-visible,#railMobile :focus-visible{outline:2px solid #8fdcff;outline-offset:1px}
+#railShade{position:fixed;inset:0;background:#10213d66;z-index:1190}
+body[data-area] #logout,body[data-area]>.shell>header,body[data-area]>header,body[data-area]>.sidebar>.brand{display:none}
+body[data-area=painel]>.sidebar{position:relative;inset:auto;width:auto;margin:14px 24px 0;display:flex;flex-direction:row;align-items:center;gap:14px;flex-wrap:wrap;border-radius:18px;padding:9px 12px;z-index:5}
+body[data-area=painel] .mode-switch{margin:0;min-width:145px}
+body[data-area=painel] .nav{flex-direction:row;flex-wrap:wrap;padding:0}
+body[data-area=painel] .sidebar-foot{margin:0 0 0 auto;padding:2px 6px}
+body[data-area=painel] .page{margin:0 auto;padding:24px}
+body[data-area=painel] .toast{left:calc(50% + var(--rail)/2)}
+body[data-area=painel] .grid{grid-template-columns:minmax(320px,5fr) minmax(0,6fr)}
+body[data-area=map] #panel{left:calc(var(--rail) + var(--gap))}
+body[data-area=map] #map{left:var(--rail)}
+body[data-area=map] .app-head .brand-mark{display:none}
+body[data-area=map] .app-head .brand-name{font-size:15px}
+body[data-area=map] .dash{left:var(--rail)}
+body[data-area=crm] .board{grid-template-columns:repeat(5,minmax(194px,1fr));overflow-x:auto;padding-bottom:14px}
+body[data-area=crm] .switchbar{flex-wrap:wrap}
+body[data-area=crm] .metric{padding:14px}
+body[data-area=crm] .metric b{font-size:clamp(17px,1.55vw,26px)}
+@media(max-width:1340px){
+ body[data-area=painel] .results-body{grid-template-columns:minmax(0,1fr)}
+ body[data-area=painel] .map-box{position:static;order:-1}
+ body[data-area=painel] #map{height:280px}
+ body[data-area=crm] .metric:nth-child(n+3) i{display:none}
+ body[data-area=crm] .metric:nth-child(n+3) b{grid-column:1/-1}
+}
+@media(max-width:1160px){
+ body[data-area=painel] .grid{grid-template-columns:minmax(0,1fr)}
+ body[data-area=painel] .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body[data-area=painel] .filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ body[data-area=crm] .stats,body[data-area=admin] .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(min-width:801px){
+ .railSmall #rail span{display:none}
+ .railSmall #rail .rail-link,.railSmall #rail .rail-top{justify-content:center;padding-inline:0}
+}
+@media(max-width:800px){
+ body[data-area],body[data-area].railSmall{--rail:0px;margin:0;padding-top:54px}
+ #railMobile{display:flex;position:fixed;inset:0 0 auto 0;z-index:1150;background:#102442;align-items:center;gap:8px;height:54px;padding:7px 10px}
+ #rail{display:none;width:min(270px,88vw)}
+ .railOpen #rail,#rail #railClose{display:flex}
+ #rail #railToggle{display:none}
+ body[data-area=painel]>.sidebar{margin:12px;gap:8px}
+ body[data-area=painel] .nav{order:3}
+ body[data-area=painel] .nav-item{font-size:12px;padding-inline:7px;gap:5px;min-height:31px}
+ body[data-area=painel] .page{padding:12px}
+ body[data-area=painel] section{scroll-margin-top:55px}
+ body[data-area=map] #panel{left:auto}
+ body[data-area=map] .dash{top:54px}
+ body[data-area=crm] .board{grid-template-columns:minmax(0,1fr)}
+}
+@media(min-width:761px) and (max-width:800px){
+ body[data-area=map] #panel{left:12px;top:66px}
+ body[data-area=map] #map{top:54px}
+}

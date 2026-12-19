@@ -27,7 +27,7 @@ function icon(name){
 }
 for(const n of document.querySelectorAll("[data-icon]"))n.append(icon(n.dataset.icon));
 const stages={new:"Novo",contact:"Em contato",proposal:"Proposta",won:"Ganho",lost:"Perdido"};
-const events={create:"Lead criado",import:"Importado da busca",update:"Dados atualizados",move:"Etapa alterada",archive:"Arquivado",restore:"Restaurado"};
+const events={create:"Lead criado",import:"Importado da busca",update:"Dados atualizados",move:"Etapa alterada",archive:"Arquivado",restore:"Restaurado",whatsapp:"Campanha"};
 for(const [id,name] of Object.entries(stages)){
   $("stage").add(new Option(name,id));
   $("filter").add(new Option(name,id));
@@ -107,7 +107,7 @@ function render(){
   const q=normal($("search").value.trim()),f=$("filter").value;
   for(const opt of $("filter").options)opt.hidden=view==="schedule"&&["won","lost"].includes(opt.value);
   const filtered=leads.filter(l=>l.archived===(view==="archive") && (view!=="schedule"||openLead(l))
-    && matches(l,f) && normal([l.company,l.contact,l.category,l.email,l.phone,l.address,l.next_action,l.source].join(" ")).includes(q));
+    && matches(l,f) && normal([l.company,l.contact,l.category,l.email,l.phone,l.address,l.next_action,l.source,...(l.tags||[])].join(" ")).includes(q));
   filtered.sort((a,b)=>(a.follow_up||"9999-12-31").localeCompare(b.follow_up||"9999-12-31")||b.updated_at.localeCompare(a.updated_at));
   $("board").replaceChildren();$("agenda").replaceChildren();
   const emptyBoard=view==="board"&&!rows.length&&!q&&f==="all";
@@ -150,6 +150,7 @@ function column(id,name,rows){
     const title=button(l.company,"company",()=>edit(l));
     info.append(title,el("small",l.contact||l.category||l.phone||"Sem contato"));
     body.append(el("span",short,"initial"),info);card.append(body);
+    if(l.tags?.length)card.append(el("small",l.tags.join(" · ")));
     if(l.next_action&&openLead(l))card.append(el("p",l.next_action,"next"));
     const bottom=el("div",undefined,"bottom");
     bottom.append(el("strong",money(l.amount)));
@@ -221,7 +222,7 @@ function edit(l=null,stage="new"){
   current=l;
   form.reset();$("message").textContent="";$("extra").open=false;
   $("title").textContent=!l?"Novo lead":l.archived?"Lead arquivado":"Editar negociação";
-  $("source").textContent=l?(l.source?"Busca de origem · "+l.source:"Cadastro manual"):"";
+  $("source").textContent=l?[l.source?"Busca de origem · "+l.source:"Cadastro manual",...(l.tags||[])].join(" · "):"";
   $("shortcuts").replaceChildren();
   $("fields").disabled=!!l?.archived;
   $("archive").hidden=!l;$("archive").textContent=l?.archived?"Restaurar lead":"Arquivar";

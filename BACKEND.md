@@ -121,6 +121,32 @@ Exemplo de pesquisa pelo site após o login, equivalente ao seguinte corpo JSON.
 
 A interface recebe dez campos por empresa, incluindo coordenadas, telefone e site. Não envia ao banco avaliações textuais, imagens nem e-mails. Foram definidos até três termos por busca, três buscas abertas e dez por hora por conta, até uma hora por busca e até 600 registros e cerca de 1,95 MB por resultado. Um resultado excessivo falha por inteiro. Cancelar remove a tarefa e o processo verifica o cancelamento aproximadamente a cada dez segundos. A indicação API online mostra a disponibilidade do servidor web. Se a tarefa continuar na fila, verifique o coletor.
 
+## WhatsApp no Windows
+
+Após a migração 004, aplique [005_canal.sql](supabase/migrations/005_canal.sql) uma única vez antes de publicar o novo site. Ela adiciona etiquetas ao CRM e a função `maps_channel`. O papel anônimo não pode executá-la. O navegador pede um código de uso único por `POST /api/jobs?channel=issue` com a sessão ativa. A conta técnica do coletor pode trocar o código em até 90 segundos, verificar a autorização e registrar ações pós-envio limitadas ao CRM desse usuário. O banco guarda resumos dos códigos e das chaves. A função não tem acesso a conversas.
+
+Neste piloto, o navegador e o conector devem rodar na mesma máquina. Use um perfil privado do Windows com Chrome ou Edge, Python do coletor e Node.js 24 com pnpm 11. Se a origem da instalação mudar, ajuste a constante `site` em `connector/server.cjs` para o domínio HTTPS exato antes de iniciar. Não use curingas nem exponha a porta 8794. O conector usa o navegador instalado e LocalAuth. As dependências de extração e armazenamento remoto ficam desativadas.
+
+No PowerShell, a partir da raiz do repositório e com as quatro variáveis do coletor já configuradas no ambiente do processo, execute
+
+```powershell
+Set-Location connector
+pnpm.cmd install --ignore-scripts --frozen-lockfile
+node --test test.cjs
+node server.cjs
+```
+
+O Windows configurado para o piloto usa a conta técnica protegida pelo Windows em vez de variáveis persistentes. Nunca forneça essa conta aos clientes. A Vercel hospeda a interface. O piloto não oferece hospedagem multiusuário das conexões para outros computadores.
+
+1. Abra `/conexao` e, se o navegador perguntar, autorize a comunicação local apenas para o site da plataforma. Gere o QR Code e use **Dispositivos conectados** no WhatsApp do celular. Não compartilhe o código.
+2. Abra `/conversas` para procurar atendimentos individuais e responder por texto. A lista traz até 200 conversas e as últimas 60 mensagens de cada uma. Mídias aparecem como indicação de conteúdo. As notas internas ficam separadas das respostas. Use o raio ou Ctrl+K para ações rápidas. O agendamento prepara um envio individual que precisa de revisão e confirmação.
+3. Em `/disparo`, crie um rascunho. Selecione somente contatos que autorizaram o envio. Um número público não comprova autorização. Confira o DDI, o remetente, o lote e o horário de Brasília. As variações se alternam entre destinatários. Depois de ativar, acompanhe o andamento e libere cada lote seguinte manualmente.
+4. Mantenha a máquina acordada. Fechar a aba ou sair do site não interrompe uma campanha ativa. Use **Pausar** ou **Desconectar** para interromper novos disparos. O conector verifica a autorização antes do envio. Após 23 horas sem renovação pela interface ou ao reiniciar o processo, as campanhas ativas pausam e exigem retomada manual. Confira entregas incertas diretamente no WhatsApp antes de qualquer novo envio.
+
+O perfil do navegador, as campanhas, os anexos, as notas e as respostas salvas ficam em `local/whatsapp`. Proteja o diretório e não o compartilhe. O site consulta o histórico do WhatsApp pelo conector local. Vincular um contato e usar ações de CRM envia dados do lead ao Supabase. Desconectar não apaga campanhas e anotações. Em caso de perda da máquina, remova o aparelho no celular.
+
+O [conector não oficial](https://github.com/pedroslopez/whatsapp-web.js) pode parar de funcionar ou levar ao bloqueio do número. Nenhum intervalo elimina esse risco. Observe as [diretrizes de mensagens](https://www.whatsapp.com/legal/messaging-guidelines) e respeite desistências, inclusive as recebidas enquanto o conector estiver desligado.
+
 ## 5. Revisão de segurança e testes
 
 - O projeto original confia na máquina local. Não encaminhe as portas 8080 ou 8081 nem crie túneis para elas. Aplicativos locais podem acessar a API sem login. Na nuvem não existem /classic, a API original nem um proxy genérico.

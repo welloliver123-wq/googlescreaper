@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>WhatsApp · Listas de empresas</title>
+<link rel="icon" href="/app/img/favicon.png">
+<link rel="stylesheet" href="/admin.css">
+<link rel="stylesheet" href="/channel.css">
+<script src="/channel.js" defer></script>
+</head>
+<body>
+<button id="logout" hidden>Sair</button>
+<main class="wrap">
+  <div class="heading"><div><h1 id="pageTitle">WhatsApp</h1><p id="intro"></p></div>
+    <div class="row"><a class="connection" href="/conexao" id="state">Verificando conexão…</a>
+      <button id="new" class="primary" hidden><i data-ic="plus"></i>Nova campanha</button></div>
+  </div>
+  <div id="notice" class="notice" role="status" hidden></div>
+  <div id="offline" class="box" hidden><i data-ic="link"></i><div><h3>Conector local indisponível</h3>
+    <p id="offlineInfo"></p></div><button class="secondary" id="retry">Tentar novamente</button></div>
+  <section id="conexao" hidden>
+    <div class="box connectCard">
+      <div><div class="connectionBadge"><i data-ic="link"></i></div>
+        <h2>Conectar o WhatsApp</h2>
+        <p>Use o celular da conta que você quer vincular a este perfil da plataforma.</p>
+        <ol class="directions">
+          <li>Abra o WhatsApp no celular.</li>
+          <li>Em Configurações ou no menu ⋮, toque em <b>Dispositivos conectados</b>.</li>
+          <li>Toque em <b>Conectar um dispositivo</b> e escaneie o QR Code desta página.</li>
+        </ol>
+        <button class="primary" id="connect"><i data-ic="qr"></i>Gerar QR Code</button>
+        <button class="secondary" id="disconnect" hidden>Desconectar</button>
+        <a class="secondary" id="inbox" hidden href="/conversas">Abrir conversas</a>
+      </div>
+      <div class="qrPanel"><div id="qrEmpty"><i data-ic="qr"></i></div>
+        <img id="qr" alt="Código de conexão do WhatsApp" hidden width="280" height="280">
+        <strong id="qrStatus" role="status">Aguardando conexão</strong>
+        <p id="qrHelp">O QR Code é pessoal. Não compartilhe a imagem.</p>
+      </div>
+    </div>
+    <aside class="tip"><b>Teste local neste Windows</b><p>O conector não é oficial. O WhatsApp pode restringir o número. A sessão, os contatos das campanhas e os arquivos ficam neste computador. Use apenas um perfil de Windows de confiança.</p></aside>
+  </section>
+  <section id="disparo" hidden>
+    <div class="stats">
+      <article class="metric"><span>Campanhas</span><b id="total">0</b><i data-ic="send"></i></article>
+      <article class="metric"><span>Ativas</span><b id="running">0</b><i data-ic="play"></i></article>
+      <article class="metric"><span>Enviadas</span><b id="sent">0</b><i data-ic="check"></i></article>
+      <article class="metric"><span>Rascunhos</span><b id="drafts">0</b><i data-ic="edit"></i></article>
+    </div>
+    <div class="box"><div class="controls"><h2>Minhas campanhas</h2>
+      <div class="search"><i data-ic="search"></i><input type="search" id="find" placeholder="Buscar campanha" aria-label="Buscar campanha"></div></div>
+      <div id="campaigns"></div>
+    </div>
+    <p class="tip">Mantenha este Windows ligado e o conector em execução. Os lotes seguintes precisam de liberação manual. Uma pausa preserva o progresso.</p>
+  </section>
+  <section id="conversas" hidden>
+    <div class="box chats">
+      <div class="listPane">
+        <div class="search"><i data-ic="search"></i><input id="chatFind" type="search" placeholder="Buscar conversa" aria-label="Buscar conversa"></div>
+        <div class="threadFilters"><button data-thread="open" aria-pressed="true">Abertas</button><button data-thread="unread">Não lidas</button><button data-thread="waiting">Sem resposta</button><button data-thread="closed">Finalizadas</button></div>
+        <div id="threads"></div>
+      </div>
+      <div class="chatPane">
+        <div class="chatTitle"><button id="back" class="quiet">Voltar</button>
+          <div class="stretch"><strong id="chatTitle">Selecione uma conversa</strong><small id="phone"></small></div>
+          <button class="secondary" id="crmAction" hidden><i data-ic="users"></i>CRM</button>
+          <button class="finish" id="finish" hidden>Finalizar</button>
+        </div>
+        <div id="messages"><p class="center">Abra uma conversa individual para ver as mensagens recentes.</p></div>
+        <div class="composeTabs" id="modes" hidden><button id="writeChat" aria-pressed="true">Responder</button><button id="noteMode">Notas internas</button><small>/ ou Ctrl K</small></div>
+        <form id="answer" hidden>
+          <button id="bolt" type="button" title="Ações rápidas" aria-label="Ações rápidas"><i data-ic="bolt"></i></button>
+          <textarea id="reply" rows="2" maxlength="3500" aria-label="Resposta" placeholder="Digite uma mensagem ou / para ações" required></textarea>
+          <button class="primary" id="sendReply"><i data-ic="send"></i>Enviar</button>
+        </form>
+      </div>
+    </div>
+  </section>
+</main>
+<dialog id="wizard" aria-labelledby="wizardTitle">
+ <div class="wizard">
+  <div class="wizardTop"><i data-ic="send"></i><div class="stretch"><h2 id="wizardTitle">Nova campanha</h2><p id="progress"></p></div>
+   <button id="draft" class="secondary">Rascunho</button><button id="activate" class="dark"><i data-ic="save"></i>Salvar e ativar</button><button id="close" aria-label="Fechar" class="quiet"><i data-ic="x"></i></button>
+  </div>
+  <nav class="steps" aria-label="Etapas da campanha">
+    <button><i data-ic="chat"></i>Mensagem</button><button><i data-ic="users"></i>Destinatários</button><button><i data-ic="link"></i>WhatsApp</button><button><i data-ic="gear"></i>Configuração</button><button><i data-ic="bolt"></i>Ações</button>
+  </nav>
+  <div class="wizardBody" id="wizardBody">
+   <section class="step">
+    <label>Nome da campanha *<input id="name" maxlength="100" placeholder="Ex. Encontro de clientes"></label>
+    <label>Descrição<textarea id="description" rows="2" maxlength="500" placeholder="Descrição opcional…"></textarea></label>
+    <h3>Conteúdo da campanha</h3>
+    <div class="row"><button class="dark" id="write"><i data-ic="chat"></i>Mensagens</button><button id="templates" class="secondary"><i data-ic="edit"></i>Modelos salvos</button></div>
+    <div id="models" hidden></div>
+    <div class="line"><b>Mensagens</b><button class="secondary" id="variation"><i data-ic="plus"></i>Nova variação</button></div>
+    <div class="soft">
+      <div id="variants"></div>
+      <label class="file"><i data-ic="file"></i>Anexar imagem, PDF, áudio ou vídeo<input id="attachment" type="file" accept=".png,.jpg,.jpeg,.pdf,.mp3,.ogg,.mp4"></label>
+      <div class="row"><span id="fileName"></span><button id="removeFile" class="quiet" hidden>Remover arquivo</button></div>
+      <p>Um anexo de até 8 MB por campanha. Cada pessoa recebe uma das variações de texto.</p>
+    </div>
+   </section>
+   <section class="step" hidden>
+    <div class="line"><b>Selecionar contatos do CRM</b><span id="selected"></span></div>
+    <input id="leadSearch" type="search" placeholder="Buscar empresa, nome ou etiqueta" aria-label="Buscar contatos">
+    <div class="pair"><select id="source" aria-label="Lista de origem"><option value="">Todas as listas</option></select><select id="leadStage" aria-label="Etapa do funil"><option value="">Todas as etapas</option></select></div>
+    <div class="line"><button class="secondary" id="selectAll">Adicionar filtrados</button><button class="quiet" id="clear">Limpar seleção</button></div>
+    <div class="pick" id="people"></div>
+    <h3>Lista personalizada de números</h3>
+    <details><summary>Como deve ser o arquivo CSV</summary><p>Use UTF-8 com as colunas nome e numero. Separe por vírgula ou ponto e vírgula. Inclua + e DDI para números internacionais.</p></details>
+    <label class="file"><i data-ic="file"></i>Importar CSV (nome, número)<input id="csv" type="file" accept=".csv,text/csv"></label>
+    <div class="row manual"><input id="manualName" placeholder="Nome (opcional)" aria-label="Nome do contato"><input id="manualPhone" type="tel" placeholder="Número com DDD" aria-label="Número"><button class="dark" id="add" aria-label="Adicionar número"><i data-ic="plus"></i></button></div>
+    <p id="importInfo"></p>
+    <details><summary>Revisar números selecionados</summary><div id="chosen" class="pick"></div></details>
+    <label class="toggle"><input type="checkbox" id="consent">Confirmo que os destinatários selecionados autorizaram estas mensagens pelo WhatsApp.</label>
+    <p>Um telefone publicado no Maps não comprova autorização. O conector bloqueia novos disparos ao receber SAIR ou STOP enquanto estiver conectado.</p>
+   </section>
+   <section class="step" hidden>
+    <h3>Conta para envio</h3>
+    <div class="account"><i data-ic="link"></i><div class="stretch"><b id="sender"></b><p>WhatsApp Web · conector deste computador</p></div>
+    <a href="/conexao" target="_blank" rel="noopener" class="secondary">Conexão ↗</a></div>
+    <p>Confira o número antes de ativar. Se precisar conectar, abra a página de conexão e volte para a campanha.</p>
+    <h3>Prévia para o primeiro destinatário</h3><div class="preview" id="preview"></div>
+   </section>
+   <section class="step" hidden>
+    <label>Intervalo entre envios (segundos)<input id="delay" class="short" type="number" min="15" max="86400" value="60"></label>
+    <p>O intervalo começa ao concluir cada tentativa. Mínimo de 15 segundos. Nenhum intervalo elimina o risco de bloqueio.</p>
+    <label>País (DDI) dos contatos<select id="ddi" class="medium"><option value="55">Brasil (+55)</option><option value="351">Portugal (+351)</option><option value="1">EUA e Canadá (+1)</option><option value="54">Argentina (+54)</option><option value="34">Espanha (+34)</option><option value="44">Reino Unido (+44)</option><option value="244">Angola (+244)</option><option value="258">Moçambique (+258)</option></select></label>
+    <p>Aplicado a números sem prefixo internacional. Confira os números após alterar o DDI.</p>
+    <label>Máximo de envios por lote<input id="batch" class="short" type="number" min="1" max="500" value="20"></label>
+    <p>Ao atingir o limite, a campanha aguarda sua autorização para o próximo lote.</p>
+    <label class="toggle"><input id="business" type="checkbox">Somente horário comercial, das 9h às 18h</label>
+    <label class="toggle"><input id="weekdays" type="checkbox">Não enviar em fins de semana</label>
+    <label>Agendamento opcional<input id="start" class="medium" type="datetime-local"></label>
+    <p>Horário de Brasília. Deixe em branco para iniciar após a confirmação, respeitando os horários permitidos.</p>
+   </section>
+   <section class="step" hidden>
+    <h3>Ações após cada envio confirmado pelo WhatsApp</h3>
+    <div class="action"><label class="toggle"><input id="createLead" type="checkbox">Criar lead no CRM se ainda não existir</label></div>
+    <div class="action"><label class="toggle"><input id="moveLead" type="checkbox">Mover etapa após o envio</label><select id="dest" hidden aria-label="Etapa de destino"></select></div>
+    <div class="action"><label>Adicionar etiquetas<input id="tags" maxlength="350" placeholder="Separe as etiquetas por vírgulas"></label><div id="tagChoices" class="row"></div></div>
+    <div class="soft"><b>Revisão da campanha</b><p id="review"></p></div>
+   </section>
+  </div>
+  <p role="status" id="problem" hidden></p>
+  <div class="wizardFoot"><button class="secondary" id="prev">← Anterior</button><span id="stepCount"></span><button class="secondary" id="next">Próximo →</button></div>
+ </div>
+</dialog>
+<dialog id="detail" aria-label="Resumo da campanha"><div class="line"><h2>Resumo da campanha</h2><button class="quiet" id="endDetail">Fechar</button></div><div id="report"></div></dialog>
+<dialog id="actions" aria-labelledby="actionTitle">
+  <div class="line"><h2 id="actionTitle">Ações rápidas</h2><button id="closeActions" class="quiet" aria-label="Fechar ações"><i data-ic="x"></i></button></div>
+  <div id="actionContent"></div><p role="status" id="actionError"></p>
+</dialog>
+</body>
+</html>

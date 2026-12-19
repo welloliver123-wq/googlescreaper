@@ -162,7 +162,7 @@
   function framePad() {
     const sb = $("#panel").getBoundingClientRect();
     const covers = sb.width < window.innerWidth * 0.8 && getComputedStyle($("#panel")).position === "fixed";
-    return { paddingTopLeft: [covers ? sb.right + 32 : 32, 32], paddingBottomRight: [32, 32] };
+    return { paddingTopLeft: [covers ? sb.right - $("#map").getBoundingClientRect().left + 32 : 32, 32], paddingBottomRight: [32, 32] };
   }
   function focusPoint(latlng, zoom) {
     const ll = L.latLng(latlng);

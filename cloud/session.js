@@ -37,7 +37,7 @@ window.mapsCloud = {
         if(!r.ok)throw Error(data.message||"Não foi possível salvar no CRM.");
         button.textContent=all?previous:"No CRM";
         toast((data.added===1?"1 empresa adicionada":data.added+" empresas adicionadas")+" ao CRM."+
-          (data.skipped?" "+data.skipped+" já cadastrada(s) ou sem nome.":"")+" Abra Meu CRM para acompanhar.",6000);
+          (data.skipped?" "+data.skipped+" já cadastrada(s) ou sem nome.":"")+" Abra Funil / CRM para acompanhar.",6000);
       }catch(error){button.textContent=previous;toast(error.message);}
       finally{importing=false;button.disabled=false;}
     });
@@ -58,17 +58,7 @@ document.querySelector("#logout").addEventListener("click",async e=>{
 (async()=>{
   const response=await window.mapsCloud.request("/api/jobs?session=profile",{cache:"no-store"});
   if (!response.ok) throw Error("offline");
-  const admin=(await response.json()).admin;
-  const shortcuts=document.createElement("div");
-  shortcuts.style.cssText="display:flex;gap:6px;flex-wrap:wrap;flex:none;margin:4px 0 8px";
-  for(const [url,name] of [["/crm","Meu CRM"],...(admin?[["/admin","Administrar acessos"]]:[])]) {
-    const link=document.createElement("a");
-    link.href=url;
-    link.textContent=name;
-    link.style.cssText="flex:auto;text-align:center;padding:9px 8px;border-radius:11px;background:#e8f1ff;color:#155dba;font:600 13px system-ui;text-decoration:none";
-    shortcuts.append(link);
-  }
-  (document.querySelector(".app-head") || document.querySelector(".mode-switch")).after(shortcuts);
+  window.showAdminLink((await response.json()).admin);
   const script=document.createElement("script");
   script.src=location.pathname.startsWith("/painel")?"/app/painel.js":"/app/app.js";
   script.onload=()=>{ document.body.style.visibility="visible"; };

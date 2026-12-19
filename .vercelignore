@@ -10,6 +10,7 @@ tests/
 supabase/
 scripts/
 worker/
+connector/
 .claude/
 public/
 *.md

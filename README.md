@@ -2,7 +2,9 @@
 
 [**Iniciar no Windows**](LEIA-ME-Windows.md) · [**Backend, segurança e implantação**](BACKEND.md)
 
-O [CRM online](BACKEND.md#crm-por-usuário) fica em `/crm`. Cada usuário pode importar empresas das próprias buscas, criar negociações, acompanhar o funil e organizar retornos. Aplique as quatro migrações na ordem descrita no guia do backend.
+O [CRM online](BACKEND.md#crm-por-usuário) fica em `/crm`. Cada usuário pode importar empresas das próprias buscas, criar negociações, acompanhar o funil e organizar retornos. Aplique as cinco migrações na ordem descrita no guia do backend.
+
+O menu lateral da versão online inclui **Disparo**, **Conversas** e **Conexão**. O [piloto do WhatsApp no Windows](BACKEND.md#whatsapp-no-windows) precisa de um conector local e de um número vinculado. A integração é não oficial e pode causar restrições na conta. Use somente com contatos que aceitaram receber mensagens.
 
 Esta versão adapta [vzbaggio/google-maps-scraper-kit](https://github.com/vzbaggio/google-maps-scraper-kit/tree/7dcf76c) para uso local no Windows e prepara uma implantação separada com Vercel e Supabase. A configuração Docker Compose da documentação original abaixo é **somente para uso local**, sem login. O serviço da nuvem usa o diretório api, a migração em supabase e o processo em worker.
 

@@ -3,7 +3,7 @@ const fs=require("node:fs");
 fs.mkdirSync("public/app/img",{recursive:true});
 for (const file of ["img/logo.png","img/favicon.png","style.css","painel.css","app.js","painel.js"])
   fs.copyFileSync("frontend/"+file,"public/app/"+file);
-for (const file of ["login.html","login.js","session.js","admin.html","admin.css","admin.js","crm.html","crm.css","crm.js"])
+for (const file of ["login.html","login.js","session.js","admin.html","admin.css","admin.js","crm.html","crm.css","crm.js","nav.js","nav.css"])
   fs.copyFileSync("cloud/"+file,"public/"+file);
 for (const file of ["index.html","painel.html"]) {
   const html=fs.readFileSync("frontend/"+file,"utf8")
@@ -16,5 +16,12 @@ for (const file of ["index.html","painel.html"]) {
     .replace('Arquivo original do scraper com todas as ~35 colunas','Campos salvos na nuvem')
     .replace('CSV completo','CSV da busca');
   if (!html.includes('id="logout"') || !html.includes('src="/session.js"') || html.includes("/classic")) throw Error(file);
+  fs.writeFileSync("public/"+file,html);
+}
+for(const file of ["channel.html","channel.js","channel.css"])fs.copyFileSync("cloud/"+file,"public/"+file);
+for(const file of ["index.html","painel.html","admin.html","crm.html","channel.html"]){
+  const html=fs.readFileSync("public/"+file,"utf8")
+    .replace("</head>",'<link rel="stylesheet" href="/nav.css"></head>')
+    .replace(/<body[^>]*>/,'$&<script src="/nav.js"></script>');
   fs.writeFileSync("public/"+file,html);
 }

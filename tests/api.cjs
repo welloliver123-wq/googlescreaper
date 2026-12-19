@@ -155,3 +155,20 @@ test("Controle administrativo requer sessão, origem e autorização do banco",a
   assert.equal(result.headers["Cache-Control"],"private, no-store");
   assert.deepEqual((await request(req)).body,{id});
 });
+test("Código de conexão exige conta autenticada, POST e origem da plataforma",async t=>{
+  settings();
+  const headers={cookie:"__Host-maps=demo"};
+  const req={method:"POST",query:{channel:"issue"},headers,body:{action:"exchange",owner:"outro"}};
+  assert.equal((await request({...req,headers:{}})).code,401);
+  assert.equal((await request({...req,method:"GET"})).code,405);
+  assert.equal((await request({...req,headers:{...headers,origin:"https://other.example"}})).code,403);
+  t.mock.method(global,"fetch",async(url,options)=>{
+    assert.equal(url,"https://example.supabase.co/rest/v1/rpc/maps_channel");
+    assert.equal(options.headers.Authorization,"Bearer demo");
+    assert.deepEqual(JSON.parse(options.body),{action:"issue",params:{}});
+    return Response.json({code:"teste"});
+  });
+  const result=await request(req);
+  assert.deepEqual(result.body,{code:"teste"});
+  assert.equal(result.headers["Cache-Control"],"private, no-store");
+});
