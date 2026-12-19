@@ -137,3 +137,24 @@ test("Avatar só de contato visível, com URL da rede do WhatsApp e formato de i
   assert.match((await wa.avatar(id)).image,/^data:image\/png;base64,/);
   assert.equal((await wa.avatar(id)).image,null);
 });
+test("Voz e áudio carregam ao clicar, respeitam a origem e o limite e não abrem visualização única",async()=>{
+  const {Channel}=require("./whatsapp.cjs"),{Readable}=require("node:stream");
+  const wa=new Channel(null,new Queue(":memory:"));let reads=0;
+  const voice={type:"ptt",hasMedia:true,duration:"16",id:{_serialized:"voice"},downloadMediaStream:async()=>{
+    reads++;return {stream:Readable.from([Buffer.from("OggS"),Buffer.alloc(128)])};
+  }};
+  const audio={...voice,type:"audio",id:{_serialized:"audio"},downloadMediaStream:async()=>({stream:Readable.from([Buffer.from("ID3"),Buffer.alloc(80)])})};
+  const rows=[voice,audio,{...voice,id:{_serialized:"restricted"},rawData:{isViewOnce:true}},
+    {...audio,id:{_serialized:"huge"},rawData:{size:17*1024*1024}}];
+  wa.number="a";wa.status="ready";
+  wa.client={getChatById:async id=>({id:{_serialized:id},fetchMessages:async()=>rows})};
+  const [v,a,restricted,huge]=await wa.messages("1@lid");
+  assert.equal(reads,0);assert.equal(v.duration,16);assert.equal(v.audio,true);assert.equal(v.image,false);
+  assert.equal(a.kind,"Áudio");assert.equal(restricted.audio,false);assert.equal(huge.audio,false);
+  await assert.rejects(wa.audio("2@lid","voice"));
+  await assert.rejects(wa.picture("1@lid","voice"));
+  await assert.rejects(wa.audio("1@lid","restricted"));
+  assert.match((await wa.audio("1@lid","voice")).audio,/^data:audio\/ogg;base64,/);
+  assert.match((await wa.audio("1@lid","audio")).audio,/^data:audio\/mpeg;base64,/);
+  assert.equal(reads,1);
+});

@@ -4,12 +4,12 @@ const path=require("node:path");
 const {Client,LocalAuth,MessageMedia}=require("whatsapp-web.js");
 const QR=require("qrcode");
 const {ensure}=require("./queue.cjs");
-const images=require("./images.cjs");
+const mediaFiles=require("./media.cjs");
 const direct=id=>typeof id==="string"&&/^\d+@(c\.us|lid)$/.test(id);
 const wid=value=>value?._serialized||value?.$1;
 function thread(c){
   const m=c.lastMessage;
-  const last=m?.type==="chat"?m.body:images.kind(m)||(m?.hasMedia?"Mídia":"");
+  const last=m?.type==="chat"?m.body:mediaFiles.kind(m)||(m?.hasMedia?"Mídia":"");
   return {id:wid(c.id),name:String(c.name||c.id.user||wid(c.id).split("@")[0]),unread:c.unreadCount||0,
     mine:!!m?.fromMe,last:String(last||"").slice(0,100),time:c.timestamp||0};
 }
@@ -30,7 +30,7 @@ class Channel{
     this.clearSession();
   }
   clearSession(){
-    this.pictureMessages=new Map();this.knownChats=new Set();this.opened=new Map();this.changes=0;
+    this.recentMedia=new Map();this.knownChats=new Set();this.opened=new Map();this.changes=0;
   }
   summary(showQR=false){
     return {status:this.status,number:this.number||"",changes:this.changes,qr:showQR&&this.status==="qr"?this.qr:undefined};
@@ -157,18 +157,20 @@ class Channel{
   async avatar(id){
     const client=this.online();
     ensure(direct(id)&&(this.knownChats.has(id)||this.opened.has(id)));
-    const image=await images.avatar(client,id).catch(()=>null);
+    const image=await mediaFiles.avatar(client,id).catch(()=>null);
     ensure(client===this.client);
     return {image};
   }
-  async picture(id,messageId){
+  async attachment(id,messageId,audio){
     const client=this.online();
-    const m=this.pictureMessages.get(id)?.get(messageId);
-    ensure(direct(id)&&m,"Imagem não disponível nesta conversa.");
-    const image=await images.picture(m).catch(()=>null);
-    ensure(client===this.client&&this.pictureMessages.get(id)?.has(messageId));
-    return {image};
+    const m=this.recentMedia.get(id)?.get(messageId);
+    ensure(direct(id)&&m&&mediaFiles.audioType(m)===audio,"Mídia indisponível nesta conversa.");
+    const data=await mediaFiles.download(m).catch(()=>null);
+    ensure(client===this.client&&this.recentMedia.get(id)?.has(messageId));
+    return audio?{audio:data}:{image:data};
   }
+  picture(id,messageId){return this.attachment(id,messageId,false);}
+  audio(id,messageId){return this.attachment(id,messageId,true);}
   async info(id){
     ensure(direct(id));
     const client=this.online();
@@ -183,16 +185,17 @@ class Channel{
     ensure(chat&&!chat.isGroup&&wid(chat.id)===id,"Abra novamente a conversa.");
     const messages=await chat.fetchMessages({limit:60});
     ensure(client===this.client);
-    const pictures=new Map();
+    const files=new Map();
     const result=messages.map(m=>{
-      const key=wid(m.id),kind=images.kind(m),image=!!key&&images.canLoad(m);
-      if(image)pictures.set(key,m);
-      const text=m.type==="chat"?m.body:kind?(m.body||""):(m.hasMedia?"[Mídia]":"[Mensagem do WhatsApp]");
-      return {text,mine:m.fromMe,time:m.timestamp,id:key,image,kind};
+      const key=wid(m.id),kind=mediaFiles.kind(m),available=!!key&&mediaFiles.canLoad(m);
+      const audio=available&&mediaFiles.audioType(m),image=available&&!audio;
+      if(available)files.set(key,m);
+      const text=m.type==="chat"?m.body:kind?(m.hasMedia&&m.body||""):(m.hasMedia?"[Mídia]":"[Mensagem do WhatsApp]");
+      return {text,mine:m.fromMe,time:m.timestamp,id:key,image,audio,kind,duration:audio?Number(m.duration)||0:0};
     });
-    this.pictureMessages.delete(id);
-    if(this.pictureMessages.size>=6)this.pictureMessages.delete(this.pictureMessages.keys().next().value);
-    this.pictureMessages.set(id,pictures);
+    this.recentMedia.delete(id);
+    if(this.recentMedia.size>=6)this.recentMedia.delete(this.recentMedia.keys().next().value);
+    this.recentMedia.set(id,files);
     return result;
   }
   async reply(id,text){

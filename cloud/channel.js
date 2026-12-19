@@ -86,6 +86,7 @@ async function api(op,data={}){
   return local(op,{sender,...data});
 }
 function connection(s){
+  const wasReady=status.status==="ready";
   if(page==="conversas"&&status.number&&s.number!==status.number){
     pictures.clear();leadRow=null;
     drafts.clear();resetThread();lastList=0;threads=[];$("threads").replaceChildren();
@@ -105,13 +106,19 @@ function connection(s){
   else if(!s.qr)$("qr").removeAttribute("src");
   $("qrStatus").textContent=label;
   $("qrHelp").textContent=ready?"Seu número está vinculado a esta conta.":"O QR Code é pessoal. Não compartilhe a imagem.";
+  if(page==="conversas"&&ready&&!wasReady){
+    $("threads").replaceChildren(el("p","Carregando conversas…","center"));
+    $("messages").replaceChildren(el("p","Abra uma conversa para ver as mensagens recentes.","center"));
+    $("leadStatus").hidden=true;
+  }
   if(!ready&&page==="conversas"){
     if(pendingPhone){
       const connect=el("a","Conectar WhatsApp","secondary");
       connect.href="/conexao#tel="+pendingPhone;
-      $("leadStatus").hidden=false;$("leadStatus").replaceChildren("Conecte o WhatsApp para conversar com +"+pendingPhone+".",connect);
+      $("leadStatus").hidden=waiting;$("leadStatus").replaceChildren("Conecte o WhatsApp para conversar com +"+pendingPhone+".",connect);
     }
-    resetThread();if(actions.open)actions.close();threads=[];$("threads").replaceChildren(el("p","Conecte seu número na área Conexão.","center"));
+    const hint=waiting?(s.status==="qr"?"Escaneie o QR Code na área Conexão.":label):"Conecte seu número na área Conexão.";
+    resetThread();if(actions.open)actions.close();threads=[];$("threads").replaceChildren(el("p",hint,"center"));
     $("messages").replaceChildren();$("answer").hidden=true;$("chatTitle").textContent="Selecione uma conversa";
     document.querySelector(".chats").classList.remove("selected");
   }
@@ -138,7 +145,22 @@ function clearLead(){
   pendingPhone="";$("leadStatus").hidden=true;
   history.replaceState(null,"",location.pathname);
 }
-let lastList=0;
+let lastList=0,listing=false,lastRead=0,readChange=-1;
+async function syncList(s){
+  if(listing)return;
+  listing=true;
+  try{
+    const rows=await api("chats");
+    if(s.number!==status.number||status.status!=="ready")return;
+    threads=rows;lastList=Date.now();lastChange=s.changes;
+    if(leadRow&&chat===leadRow.id&&!threads.some(r=>r.id===chat))threads.unshift(leadRow);
+    renderChats();
+  }catch(e){
+    if(s.number===status.number&&!threads.length){
+      $("threads").replaceChildren(el("p","Não foi possível carregar a lista. Tentando de novo…","center"));
+    }
+  }finally{listing=false;}
+}
 async function refresh(force=false){
   if(refreshing||(!force&&document.hidden))return;
   refreshing=true;
@@ -152,14 +174,10 @@ async function refresh(force=false){
     }
     if(page==="conversas"&&s.status==="ready"){
       try{
-        const changed=force||lastChange!==s.changes||Date.now()-lastList>12000;
-        if(changed){
-          threads=await api("chats");lastList=Date.now();lastChange=s.changes;
-          if(leadRow&&chat===leadRow.id&&!threads.some(r=>r.id===chat))threads.unshift(leadRow);
-          renderChats();
-        }
-        if(pendingPhone&&!$("leadStatus").querySelector("button"))await openLead();
-        else if(changed&&chat)await readChat(chat);
+        const openingLead=pendingPhone&&!$("leadStatus").querySelector("button");
+        if(openingLead)void openLead();
+        if(force||lastChange!==s.changes||Date.now()-lastList>12000)void syncList(s);
+        if(!openingLead&&chat&&(force||readChange!==s.changes||Date.now()-lastRead>12000))await readChat(chat);
       }catch(e){report(e);}
     }
   }catch(e){
@@ -261,27 +279,83 @@ async function openThread(row){
 }
 $("chatFind").oninput=renderChats;
 $("back").onclick=()=>{resetThread();renderChats();};
+let audioRequest=0;
+function voicePlayer(id,m){
+  const wrap=el("div",undefined,"voice"),load=el("button");
+  const seconds=Math.floor(m.duration||0);
+  const duration=seconds?" · "+Math.floor(seconds/60)+":"+String(seconds%60).padStart(2,"0"):"";
+  load.type="button";
+  load.replaceChildren(actionIcon("play"),"Ouvir "+m.kind.toLowerCase()+duration);
+  wrap.append(load);
+  function unavailable(){
+    load.disabled=false;load.textContent="Áudio indisponível · Tentar novamente";wrap.replaceChildren(load);
+  }
+  load.onclick=async()=>{
+    const requested=++audioRequest;
+    load.disabled=true;load.textContent="Carregando áudio…";
+    try{
+      const {audio}=await api("audio",{id,messageId:m.id});
+      if(!wrap.isConnected||id!==chat||noteMode)return;
+      if(!/^data:audio\/(ogg|mpeg|wav|mp4|aac|webm|flac);base64,/.test(audio||""))return unavailable();
+      const player=el("audio");player.controls=true;
+      player.setAttribute("aria-label",m.kind);
+      const speed=el("button","1×","speed");speed.type="button";speed.title="Velocidade de reprodução";
+      speed.onclick=()=>{
+        player.playbackRate=player.playbackRate===1?1.5:player.playbackRate===1.5?2:1;
+        speed.textContent=String(player.playbackRate).replace(".",",")+"×";
+      };
+      player.onerror=unavailable;
+      player.onplay=()=>{
+        for(const other of $("messages").querySelectorAll("audio"))if(player!==other)other.pause();
+      };
+      player.src=audio;wrap.replaceChildren(player,speed);
+      if(requested===audioRequest&&!document.hidden)await player.play().catch(()=>{});
+    }catch{unavailable();}
+  };
+  return wrap;
+}
+function messageNode(id,m,stamp){
+  const node=el("div",undefined,"bubble"+(m.mine?" out":""));
+  if(m.audio)node.append(voicePlayer(id,m));
+  else if(m.image)node.append(pictures.picture(id,m));
+  else if(m.kind)node.append(el("span",m.kind+" indisponível"));
+  if(m.text)node.append(el("span",m.text));
+  node.append(el("small",stamp.slice(-5)));
+  return node;
+}
+// Preserve o player e sua posição quando chegar uma nova mensagem.
+function updateMessages(box,id,rows){
+  const old=new Map([...box.children].map(node=>[node.messageKey,node]));
+  const next=[];
+  const keep=(key,make)=>{
+    const node=old.get(key)||make();
+    node.messageKey=key;next.push(node);old.delete(key);
+  };
+  let prev="";
+  for(const m of rows){
+    const stamp=date(m.time*1000);
+    if(stamp.slice(0,10)!==prev){
+      prev=stamp.slice(0,10);keep("day-"+prev,()=>el("div",prev,"stamp"));
+    }
+    keep(JSON.stringify(m),()=>messageNode(id,m,stamp));
+  }
+  if(!rows.length)keep("empty",()=>el("p","Sem mensagens recentes. Escreva uma mensagem para iniciar a conversa.","center"));
+  for(const node of [...box.children]){
+    if(!next.includes(node)){pictures.detach(node);node.remove();}
+  }
+  next.forEach((node,i)=>{if(box.children[i]!==node)box.insertBefore(node,box.children[i]||null);});
+}
 async function readChat(id){
   if(noteMode||!id)return;
-  const request=++readNumber;
+  const request=++readNumber,changes=status.changes;
   const rows=await api("messages",{id});
   if(id!==chat||noteMode||request!==readNumber)return;
+  lastRead=Date.now();readChange=changes;
   const key=id+"-"+JSON.stringify(rows);
   if(key===chatVersion)return;
   const first=!chatVersion;chatVersion=key;
   const box=$("messages"),atBottom=box.scrollHeight-box.scrollTop-box.clientHeight<90;
-  pictures.detach(box);box.replaceChildren();
-  let prev="";
-  for(const m of rows){
-    const stamp=date(m.time*1000);
-    if(stamp.slice(0,10)!==prev){prev=stamp.slice(0,10);box.append(el("div",prev,"stamp"));}
-    const node=el("div",undefined,"bubble"+(m.mine?" out":""));
-    if(m.image)node.append(pictures.picture(id,m));
-    else if(m.kind)node.append(el("span",m.kind+" indisponível"));
-    if(m.text)node.append(el("span",m.text));
-    node.append(el("small",stamp.slice(-5)));box.append(node);
-  }
-  if(!rows.length)box.append(el("p","Sem mensagens recentes. Escreva uma mensagem para iniciar a conversa.","center"));
+  updateMessages(box,id,rows);
   if(first||atBottom)box.scrollTop=box.scrollHeight;
   $("answer").hidden=$("modes").hidden=false;
 }
@@ -297,7 +371,7 @@ $("answer").onsubmit=async e=>{
     if(chat===id&&noteMode===note){
       if($("reply").value.trim()===text)$("reply").value="";
       if(note){info.notes=result.notes;showNotes();}
-      else{lastList=0;if(refreshing)await readChat(id);else await refresh(true);}
+      else{lastList=0;void readChat(id).catch(report);void syncList(status);}
     }
   }catch(e){report(e);}finally{sending=false;$("sendReply").disabled=false;}
 };

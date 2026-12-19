@@ -109,6 +109,7 @@ window.createChatPictures=api=>{
     start();return btn;
   }
   function detach(box){
+    for(const player of box.querySelectorAll("audio")){player.pause();player.onerror=null;player.removeAttribute("src");player.load();}
     for(const node of box.querySelectorAll(".avatar,.photo"))observer.unobserve(node);
   }
   return {clear,avatar,picture,detach};

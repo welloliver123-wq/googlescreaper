@@ -71,7 +71,7 @@ async function dispatch(req,p){
   const s=sessions.get(req.headers["x-channel"]);
   if(!s||s.expires<Date.now())throw Object.assign(Error("unauthorized"),{status:401});
   const a=s.account,{wa,queue}=a;
-  if(["chats","messages","chatInfo","snippets","note","finish","reopen","reply","open","avatar","picture"].includes(p.op)){
+  if(["chats","messages","chatInfo","snippets","note","finish","reopen","reply","open","avatar","picture","audio"].includes(p.op)){
     ensure(wa.status==="ready"&&wa.number&&wa.number===p.sender,"O número conectado mudou. Atualize a página.");
   }
   switch(p.op){
@@ -82,6 +82,7 @@ async function dispatch(req,p){
     case "open":return wa.open(p.phone);
     case "avatar":return wa.avatar(p.id);
     case "picture":return wa.picture(p.id,p.messageId);
+    case "audio":return wa.audio(p.id,p.messageId);
     case "chatInfo":return wa.info(p.id);
     case "note":case "finish":case "reopen":return queue.annotate(wa.number,p.id,p.op,p.text);
     case "snippets":return queue.snippets(wa.number,p.text,p.remove);
