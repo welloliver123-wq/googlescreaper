@@ -34,6 +34,13 @@ async function handler(req,res) {
     cookieName+"="+value+"; Secure; HttpOnly; Path=/; SameSite=Strict; Max-Age="+ttl);
   let token = headers.cookie?.match(/(?:^|;\s*)__Host-maps=([a-zA-Z0-9._-]+)(?:;|$)/)?.[1];
   const rpc = body => send("/rest/v1/rpc/maps_jobs",body,token);
+  if (query.channel==="issue") {
+    if (!token) return fail(res,401,"Entre para continuar.");
+    if (method!=="POST") return fail(res,405,"Operação inválida.");
+    const r=await send("/rest/v1/rpc/maps_channel",{action:"issue",params:{}},token);
+    if(!r.ok)return fail(res,[401,403,429].includes(r.status)?r.status:502,"Confira a sessão e tente novamente.");
+    return res.status(200).json(await r.json());
+  }
   if (query.crm !== undefined) {
     if (!token) return fail(res,401,"Entre para continuar.");
     const action=query.crm;
