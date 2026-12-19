@@ -36,6 +36,9 @@ begin
     delete from maps_private.channel_keys where owner_id=actor and issued and expires<now()+interval '1 minute';
     if (select count(*) from maps_private.channel_keys where owner_id=actor and issued)>=20 then raise sqlstate 'PT429'; end if;
   else
+    if not exists(select from maps_private.accounts where uid=auth.uid() and kind='worker') then
+      raise insufficient_privilege;
+    end if;
     digest_value:=sha256(convert_to(params->>'key','UTF8'));
     if action='exchange' then
       delete from maps_private.channel_keys where digest=digest_value and issued and expires>now() returning owner_id into actor;
@@ -93,6 +96,6 @@ begin
 exception when invalid_text_representation then raise sqlstate 'PT422';
 end $$;
 revoke all on function public.maps_channel(text,jsonb) from public,anon,authenticated;
-grant execute on function public.maps_channel(text,jsonb) to anon,authenticated;
+grant execute on function public.maps_channel(text,jsonb) to authenticated;
 notify pgrst,'reload schema';
 commit;
