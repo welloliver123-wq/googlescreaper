@@ -464,6 +464,7 @@
 
   // ───────────────────────── results ─────────────────────────
   async function openResults(job, { scroll = true, announce = true } = {}) {
+    state.rows=[];state.visible=[];
     state.current = job.id; renderJobs._last = null; renderJobs();
     history.replaceState(null, "", `#job=${job.id}`);
     $("#open-in-map").href = `/#job=${job.id}`;
@@ -551,6 +552,7 @@
     return rows;
   }
 
+  if(cloud)cloud.bindCRM(state,toast);
   function renderResults() {
     const rows = (state.visible = visibleRows());
     $("#export-count").textContent = `${fmt(rows.length)} de ${fmt(state.rows.length)} empresas`;
@@ -568,7 +570,8 @@
         </div></td>
         <td class="num">${rating ? `<span class="stars">★</span> ${rating.toFixed(1).replace(".", ",")}<span class="reviews">${fmt(r.review_count)}</span>` : "—"}</td>
         <td class="addr">${esc(r.address.replace(r.title + " - ", ""))}</td>
-        <td class="row-actions">${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">Maps ↗</a>` : ""}</td>
+        <td class="row-actions">${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">Maps ↗</a>` : ""}
+          ${cloud ? `<button class="btn" type="button" data-crm="${i}">+ CRM</button>` : ""}</td>
       </tr>`;
     }).join("") : `<tr><td colspan="5" class="empty">Nenhuma empresa com esses filtros.</td></tr>`;
     plotRows(rows);
@@ -576,7 +579,7 @@
 
   ["#filter", "#cat-filter", "#sort", "#in-radius", "#dedupe", "#only-phone", "#only-email"].forEach((s) => $(s).addEventListener("input", renderResults));
   $("#results-table tbody").addEventListener("click", (e) => {
-    if (e.target.closest("a")) return;
+    if (e.target.closest("a,button")) return;
     const tr = e.target.closest("tr[data-i]");
     if (!tr) return;
     const i = +tr.dataset.i, m = markers[i];

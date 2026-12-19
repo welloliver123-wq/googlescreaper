@@ -454,6 +454,7 @@
 
   async function openResults(job) {
     state.current = job.id;
+    state.rows=[];state.visible=[];
     history.replaceState(null, "", `#job=${job.id}`);
     $("#to-painel").href = `/painel#job=${job.id}`;
     $("#view-home").hidden = true; $("#view-results").hidden = false;
@@ -465,7 +466,11 @@
     $("#raw-download").href = endpoint(job.id,true);
     $("#raw-download").setAttribute("download", `${slug(job.name)}-completo.csv`);
     if (lookupMarker) lookupMarker.remove();
-    try { state.rows = await fetchRows(job.id); }
+    try {
+      const loaded=await fetchRows(job.id);
+      if(state.current!==job.id)return;
+      state.rows=loaded;
+    }
     catch { $("#results-sub").textContent = "Não consegui baixar os resultados dessa busca."; return; }
 
     const cats = [...new Set(state.rows.map((r) => r.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
@@ -535,6 +540,7 @@
     return rows;
   }
 
+  if(cloud)cloud.bindCRM(state,toast);
   function renderResults() {
     const rows = (state.visible = visibleRows());
     $("#export-count").textContent = `${rows.length} de ${state.rows.length}`;
@@ -550,6 +556,7 @@
         ${r.phone ? `<div class="place-line phone">${esc(r.phone)}</div>` : ""}
         ${mails.length ? `<div class="place-line mail">${mails.map((m) => `<a href="mailto:${esc(m)}">${esc(m)}</a>`).join(", ")}</div>` : ""}
         <div class="place-actions">
+          ${cloud ? `<button class="act" type="button" data-crm="${i}">+ CRM</button>` : ""}
           ${r.website ? `<a class="act" href="${esc(r.website)}" target="_blank" rel="noopener">${ICON.web}Site</a>` : ""}
           ${wa ? `<a class="act wa" href="${wa}" target="_blank" rel="noopener">${ICON.wa}WhatsApp</a>` : r.phone ? `<a class="act" href="tel:${esc(digits(r.phone))}">${ICON.phone}Ligar</a>` : ""}
           ${route ? `<a class="act" href="${esc(route)}" target="_blank" rel="noopener">${ICON.dir}Rotas</a>` : ""}
@@ -572,7 +579,7 @@
     if (li && hasMap && markers[li.dataset.i] && !li.classList.contains("hl")) markers[li.dataset.i].setIcon(pinIcon("#ea4335"));
   });
   $("#places").addEventListener("click", (e) => {
-    if (e.target.closest("a")) return;
+    if (e.target.closest("a,button")) return;
     const li = e.target.closest(".place");
     if (!li) return;
     const i = +li.dataset.i, m = hasMap && markers[i];
@@ -627,7 +634,7 @@
       th.classList.toggle("sorted-asc", th.dataset.sort === state.sort.key && state.sort.dir === 1);
       th.classList.toggle("sorted-desc", th.dataset.sort === state.sort.key && state.sort.dir === -1);
     });
-    $("#results-table tbody").innerHTML = rows.length ? rows.map((r) => `<tr>
+    $("#results-table tbody").innerHTML = rows.length ? rows.map((r,i) => `<tr>
       <td>${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">${esc(r.title)}</a>` : esc(r.title)}</td>
       <td>${esc(r.category)}</td>
       <td style="white-space:nowrap">${esc(r.phone)}${whatsapp(r.phone) ? ` <a href="${whatsapp(r.phone)}" target="_blank" rel="noopener" title="Abrir no WhatsApp" style="color:var(--green)">WA</a>` : ""}</td>
@@ -635,7 +642,7 @@
       <td>${r.website ? `<a href="${esc(r.website)}" target="_blank" rel="noopener">${esc(r.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "").slice(0, 36))}</a>` : ""}</td>
       <td class="num">${+r.review_rating ? (+r.review_rating).toFixed(1).replace(".", ",") : "—"}</td>
       <td class="num">${r.review_count ? fmt(r.review_count) : "—"}</td>
-      <td>${esc(r.address)}</td>
+      <td>${esc(r.address)} ${cloud ? `<button type="button" class="pill-btn" data-crm="${i}">+ CRM</button>` : ""}</td>
     </tr>`).join("") : `<tr><td colspan="8" class="empty">Nenhuma empresa com esses filtros.</td></tr>`;
   }
 

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Meu CRM · Listas de empresas</title>
+  <link rel="icon" href="/app/img/favicon.png">
+  <link rel="stylesheet" href="/admin.css">
+  <link rel="stylesheet" href="/crm.css">
+  <script src="/crm.js" defer></script>
+</head>
+<body>
+<header><div class="wrap top">
+  <a href="/" class="brand"><img src="/app/img/logo.png" alt="" width="31" height="34">Listas de empresas</a>
+  <span class="role">Meu CRM</span>
+  <div class="spacer"></div>
+  <a href="/" class="quiet">Mapa</a>
+  <a href="/painel" class="quiet">Buscas</a>
+  <button id="logout" class="quiet"><i data-icon="exit"></i>Sair</button>
+</div></header>
+<main class="wrap">
+  <div id="loading" role="status">Carregando negociações…</div>
+  <section id="content" hidden>
+    <div class="heading">
+      <div><h1>Negociações</h1><p id="subtitle"></p></div>
+      <div class="tools"><a class="secondary" href="/painel"><i data-icon="import"></i>Trazer de uma busca</a>
+        <button class="primary" id="create"><i data-icon="plus"></i>Novo lead</button>
+      </div>
+    </div>
+    <section class="stats" aria-label="Resumo das negociações">
+      <button class="metric" data-metric="open"><i data-icon="people"></i><span>Leads em aberto</span><b id="count"></b></button>
+      <button class="metric" data-metric="due"><i data-icon="calendar"></i><span>Hoje e em atraso</span><b id="due"></b></button>
+      <button class="metric" data-metric="value"><i data-icon="chart"></i><span>Valor em aberto</span><b id="value"></b></button>
+      <button class="metric" data-metric="won"><i data-icon="check"></i><span>Valor ganho</span><b id="won"></b></button>
+    </section>
+    <div class="switchbar">
+      <nav aria-label="Visualização">
+        <button data-view="board" aria-pressed="true"><i data-icon="board"></i>Funil</button>
+        <button data-view="schedule" aria-pressed="false"><i data-icon="calendar"></i>Agenda</button>
+        <button data-view="archive" aria-pressed="false"><i data-icon="archive"></i>Arquivados</button>
+      </nav>
+      <div class="tools filters">
+        <div class="search"><i data-icon="search"></i><input type="search" id="search" placeholder="Buscar empresa ou contato" aria-label="Buscar empresa ou contato"></div>
+        <select id="filter" aria-label="Filtrar negociações">
+          <option value="all">Todas as etapas</option>
+          <option value="open">Em aberto</option>
+          <option value="due">Hoje e em atraso</option>
+          <option value="late">Em atraso</option>
+          <option value="today">Hoje</option>
+          <option value="unset">Sem retorno agendado</option>
+        </select>
+        <button id="refresh" class="quiet" aria-label="Atualizar" title="Atualizar"><i data-icon="refresh"></i></button>
+      </div>
+    </div>
+    <div class="board" id="board"></div>
+    <section id="agenda" class="box" hidden></section>
+    <section class="empty box" id="empty" hidden>
+      <div class="person"><i data-icon="board"></i></div>
+      <h2 id="emptyTitle"></h2><p id="prompt"></p><button class="secondary" id="first"></button>
+    </section>
+    <footer>Os retornos aparecem na agenda pelo horário de Brasília. As anotações ficam na sua conta.</footer>
+  </section>
+</main>
+<dialog id="drawer" aria-labelledby="title">
+  <form id="form" autocomplete="off">
+    <div class="dialoghead"><h2 id="title">Novo lead</h2><button type="button" id="close" class="quiet" aria-label="Fechar"><i data-icon="close"></i></button></div>
+    <p id="source"></p>
+    <div class="shortcuts" id="shortcuts"></div>
+    <fieldset id="fields">
+      <label>Empresa<input name="company" required maxlength="180" placeholder="Nome da empresa"></label>
+      <div class="pair">
+        <label>Etapa<select name="stage" id="stage"></select></label>
+        <label>Valor da negociação (R$)<input name="amount" inputmode="decimal" placeholder="0,00" maxlength="18"></label>
+        <label>Contato<input name="contact" maxlength="120" placeholder="Nome da pessoa"></label>
+        <label>Telefone<input name="phone" type="tel" maxlength="45" placeholder="DDD e número"></label>
+      </div>
+      <label>E-mail<input name="email" type="email" maxlength="254"></label>
+      <details id="extra"><summary>Endereço, segmento e site</summary>
+        <label>Endereço<input name="address" maxlength="350"></label>
+        <div class="pair"><label>Segmento<input name="category" maxlength="100"></label><label>Site<input name="website" maxlength="500" placeholder="empresa.com.br"></label></div>
+      </details>
+      <div class="pair plan">
+        <label>Próxima ação<input name="next_action" maxlength="160" placeholder="Ex. Enviar proposta"></label>
+        <label>Retorno<input name="follow_up" type="date" min="0001-01-01" max="9999-12-31"></label>
+      </div>
+      <div class="periods"><button type="button" data-days="0">Hoje</button><button type="button" data-days="1">Amanhã</button><button type="button" data-days="7">Em 7 dias</button><button type="button" data-days="">Limpar</button></div>
+      <label>Nova anotação<textarea name="note" rows="3" maxlength="1500" placeholder="O que foi combinado?"></textarea></label>
+    </fieldset>
+    <p role="status" id="message"></p>
+    <div class="tools savebar"><button type="button" class="quiet" id="archive">Arquivar</button><button class="primary" id="save">Salvar lead</button></div>
+    <section id="history"><h3>Histórico</h3><ol id="events"></ol></section>
+  </form>
+</dialog>
+<div id="toast" role="status" hidden></div>
+</body></html>

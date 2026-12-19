@@ -105,6 +105,31 @@ test("Perfil mostra o atalho administrativo somente com autorização da sessão
   assert.deepEqual((await request(req)).body,{admin:true});
 });
 
+test("CRM restringe métodos, ignora dono informado e protege dados de sessão",async t=>{
+  settings();
+  const headers={cookie:"__Host-maps=demo"};
+  const input={method:"POST",query:{crm:"import"},headers,body:{job:id,indexes:[0,3],owner_id:"other"}};
+  assert.equal((await request({query:{crm:"list"}})).code,401);
+  assert.equal((await request({...input,method:"GET"})).code,405);
+  assert.equal((await request({...input,headers:{...headers,origin:"https://other.example"}})).code,403);
+  t.mock.method(global,"fetch",async(url,options)=>{
+    assert.equal(url,"https://example.supabase.co/rest/v1/rpc/maps_crm");
+    assert.equal(options.headers.Authorization,"Bearer demo");
+    const data=JSON.parse(options.body);
+    if(data.action==="list")return Response.json([]);
+    if(data.action==="history")return Response.json({message:"interno"},{status:404});
+    assert.deepEqual(data.params,{job:id,indexes:[0,3]});
+    return Response.json({added:2,skipped:0});
+  });
+  assert.equal((await request(input)).body.added,2);
+  const listing=await request({headers,query:{crm:"list"}});
+  assert.deepEqual(listing.body,[]);
+  assert.equal(listing.headers["Cache-Control"],"private, no-store");
+  const hidden=await request({headers,query:{crm:"history",id}});
+  assert.equal(hidden.code,404);
+  assert.doesNotMatch(hidden.body.message,/interno/);
+});
+
 test("Controle administrativo requer sessão, origem e autorização do banco",async t=>{
   settings();
   const h={cookie:"__Host-maps=demo"};

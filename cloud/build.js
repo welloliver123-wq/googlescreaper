@@ -3,7 +3,7 @@ const fs=require("node:fs");
 fs.mkdirSync("public/app/img",{recursive:true});
 for (const file of ["img/logo.png","img/favicon.png","style.css","painel.css","app.js","painel.js"])
   fs.copyFileSync("frontend/"+file,"public/app/"+file);
-for (const file of ["login.html","login.js","session.js","admin.html","admin.css","admin.js"])
+for (const file of ["login.html","login.js","session.js","admin.html","admin.css","admin.js","crm.html","crm.css","crm.js"])
   fs.copyFileSync("cloud/"+file,"public/"+file);
 for (const file of ["index.html","painel.html"]) {
   const html=fs.readFileSync("frontend/"+file,"utf8")

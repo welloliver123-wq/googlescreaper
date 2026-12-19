@@ -2,6 +2,8 @@
 
 [**Iniciar no Windows**](LEIA-ME-Windows.md) · [**Backend, segurança e implantação**](BACKEND.md)
 
+O [CRM online](BACKEND.md#crm-por-usuário) fica em `/crm`. Cada usuário pode importar empresas das próprias buscas, criar negociações, acompanhar o funil e organizar retornos. Aplique as quatro migrações na ordem descrita no guia do backend.
+
 Esta versão adapta [vzbaggio/google-maps-scraper-kit](https://github.com/vzbaggio/google-maps-scraper-kit/tree/7dcf76c) para uso local no Windows e prepara uma implantação separada com Vercel e Supabase. A configuração Docker Compose da documentação original abaixo é **somente para uso local**, sem login. O serviço da nuvem usa o diretório api, a migração em supabase e o processo em worker.
 
 Para reinstalar em outro Windows x64 com Python 3.11 ou superior, rode `python instalar_windows.py` na pasta do projeto e abra `Iniciar.cmd`. A instalação existente já tem o motor. Os binários, as credenciais e o histórico não acompanham o código.

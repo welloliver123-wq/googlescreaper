@@ -4,6 +4,10 @@
   "outputDirectory": "public",
   "rewrites": [
     {
+      "source": "/crm",
+      "destination": "/crm.html"
+    },
+    {
       "source": "/admin",
       "destination": "/admin.html"
     },

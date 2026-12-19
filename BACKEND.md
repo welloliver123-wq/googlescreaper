@@ -49,6 +49,16 @@ end $bind$;
 - O último login é o último registro de autenticação do Supabase. A contagem de buscas inclui as buscas ainda salvas. A aba **Atividade** mostra as 100 alterações administrativas mais recentes.
 - O plano é um nome para controle manual. As cotas são iguais para todos. Cobrança e confirmação de pagamento ficam fora do sistema. Para vender acessos, configure [SMTP próprio](https://supabase.com/docs/guides/auth/auth-smtp), verifique a entrega e use hospedagem que permita uso comercial conforme os [termos da Vercel](https://vercel.com/legal/terms).
 
+### CRM por usuário
+
+Após configurar o administrador, aplique [004_crm.sql](supabase/migrations/004_crm.sql) uma única vez no SQL Editor do mesmo projeto. Publique em seguida o site. O CRM online usa a mesma sessão da plataforma e não exige novas variáveis de ambiente.
+
+- Use **Meu CRM** no mapa ou painel, ou abra `/crm`. **Novo lead** cadastra uma negociação manual. Nos resultados, **+ CRM** salva a empresa da linha. **Enviar ao CRM** importa a seleção que passou pelos filtros. O servidor usa o identificador da busca e as posições originais das empresas na lista, verifica a conta e copia os dados da própria pesquisa.
+- A importação ignora empresas sem nome ou já registradas com o mesmo nome e endereço normalizados. Na falta de endereço, a comparação usa nome e dígitos do telefone. A identificação original de uma empresa importada é preservada após edições. Verifique os arquivados se uma empresa já existir.
+- Abra um cartão ou arraste-o entre as etapas. Só as três primeiras etapas entram no valor em aberto. A aba **Agenda** ordena os retornos das negociações abertas, com ou sem data. O horário é de Brasília. Não são enviadas notificações externas.
+- As anotações são acrescentadas ao histórico, que exibe as últimas 100 alterações por lead. O arquivamento é reversível. Apagar a pesquisa original não apaga as cópias do CRM. Defina um prazo de retenção para contatos e histórico antes de operar com dados de clientes.
+- As tabelas privadas têm RLS e só a função autenticada acessa as linhas do respectivo usuário. O painel de acessos não permite abrir o CRM de outra conta. Suspensão ou expiração bloqueiam os pedidos da conta ao CRM. A remoção de uma conta no banco também apaga seus leads e histórico em cascata.
+
 ## 2. GitHub e Vercel
 
 Na conta correta do GitHub, publique apenas o código. Não envie local, .env, arquivos de dados, registros ou credenciais. Na Vercel, confira a conta e a equipe antes de importar. Escolha a raiz do repositório e o preset Other. O vercel.json usa o comando `node cloud/build.js` e publica somente public. A API Node fica em api/jobs.js. Use Node 24.x.
@@ -93,6 +103,10 @@ Todos os pedidos usam a mesma origem HTTPS. POST usa application/json. A funçã
 | GET | /api/jobs?session=profile | Indicar se a conta ativa é administradora |
 | GET | /api/jobs?admin=list | Listar clientes e alterações recentes, somente para o administrador |
 | POST | /api/jobs?admin=OPERAÇÃO | Usar create, edit, renew, pause ou resume. As alterações de clientes existentes exigem id e revision atuais |
+| GET | /api/jobs?crm=list | Página com até 200 leads da conta. Para continuar, use after com o último UUID recebido |
+| GET | /api/jobs?crm=history&id=UUID | Últimas 100 alterações de um lead |
+| POST | /api/jobs?crm=import | Informar job e indexes das linhas selecionadas, começando em zero |
+| POST | /api/jobs?crm=OPERAÇÃO | Usar create, update, move, archive ou restore. As alterações exigem id e revision atuais |
 | POST | /api/jobs | Criar uma busca |
 | GET | /api/jobs | Histórico da conta |
 | GET | /api/jobs?id=UUID | Consultar o estado |
