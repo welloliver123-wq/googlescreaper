@@ -147,6 +147,14 @@ No Windows, novos perfis do navegador ficam em `%LOCALAPPDATA%\ListasEmpresas\Wh
 
 O [conector não oficial](https://github.com/pedroslopez/whatsapp-web.js) pode parar de funcionar ou levar ao bloqueio do número. Nenhum intervalo elimina esse risco. Observe as [diretrizes de mensagens](https://www.whatsapp.com/legal/messaging-guidelines) e respeite desistências, inclusive as recebidas enquanto o conector estiver desligado.
 
+### Áudio e anexos em Conversas
+
+Na aba **Responder**, o clipe permite escolher uma imagem ou um documento de até 10 MB por envio. É possível colar imagens no campo de resposta. Revise o destinatário, inclua uma legenda opcional e confirme. A interface aceita JPG, PNG, WebP, PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, ODT, ODS, ODP, TXT e CSV.
+
+O microfone pede permissão ao navegador em `/conversas`. Grave até 5 minutos, pause se precisar e use **Parar e revisar** para ouvir, refazer ou enviar. Ao sair da aba, a gravação para. O conector precisa de FFmpeg com libopus no PATH ou de `FFMPEG_PATH` apontando para o executável. A conversão em Ogg Opus usa memória e o anexo segue do navegador para o conector local e o WhatsApp. A prévia fica no navegador até o envio ou descarte. As notas internas continuam separadas.
+
+Se o conector parar, reabra-o neste Windows. A página visível tenta restabelecer a comunicação com intervalos progressivos, sem repetir envios. Após reiniciar, o conector só tenta retomar o perfil anteriormente vinculado quando a mesma conta se autentica. **Desconectar** desativa essa retomada. Para testar sem enviar mensagens, use `node --test connector/test.cjs`.
+
 ## 5. Revisão de segurança e testes
 
 - O projeto original confia na máquina local. Não encaminhe as portas 8080 ou 8081 nem crie túneis para elas. Aplicativos locais podem acessar a API sem login. Na nuvem não existem /classic, a API original nem um proxy genérico.

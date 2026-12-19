@@ -2,6 +2,9 @@
 const $=id=>document.getElementById(id);
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const icons={
+  clip:"M20 11.5 11.4 20a6 6 0 0 1-8.5-8.5L12 2.6a4 4 0 1 1 5.7 5.6l-9 9a2 2 0 0 1-2.8-2.8L14.5 6",
+  mic:"M9 5a3 3 0 0 1 6 0v6a3 3 0 1 1-6 0zM5 10v1a7 7 0 0 0 14 0v-1M12 18v4m-4 0h8",
+  stop:"M6 6h12v12H6z",
   link:"M9 15l6-6M8 10l-3 3a4.24 4.24 0 1 0 6 6l3-3M16 14l3-3a4.24 4.24 0 0 0-6-6l-3 3",
   chat:"M3 4h18v13H10l-6 4V4M8 9h8M8 13h5",x:"M6 6l12 12M18 6 6 18",
   plus:"M12 5v14M5 12h14",send:"M3 10L21 3l-7 18-3-8zM11 13 21 3",
@@ -59,9 +62,10 @@ async function local(op,data={}){
   let r;
   try{
     r=await fetch("http://127.0.0.1:8794/channel",{method:"POST",cache:"no-store",credentials:"omit",
-      headers:{"Content-Type":"application/json","X-Channel":token},body:JSON.stringify({op,...data}),signal:AbortSignal.timeout(35000)});
+      headers:{"Content-Type":"application/json","X-Channel":token},body:JSON.stringify({op,...data}),signal:AbortSignal.timeout(op==="sendAttachment"?90000:35000)});
   }catch{
-    throw Error("Confira se o conector está aberto neste Windows e permita o acesso à rede local no navegador. Se um envio estava em andamento, confira o histórico antes de repetir.");
+    if(op==="pair"||op==="status")throw Error("Abra o atalho “Abrir WhatsApp da plataforma.cmd” neste Windows e permita o acesso à rede local no navegador.");
+    throw Error("Falha de comunicação com o conector. Se um envio estava em andamento, confira o histórico antes de repetir.");
   }
   if(r.status===401){token="";expires=0;}
   const result=await r.json();
@@ -161,6 +165,7 @@ async function syncList(s){
     }
   }finally{listing=false;}
 }
+let retryAt=0,retryDelay=5000;
 async function refresh(force=false){
   if(refreshing||(!force&&document.hidden))return;
   refreshing=true;
@@ -180,8 +185,11 @@ async function refresh(force=false){
         if(!openingLead&&chat&&(force||readChange!==s.changes||Date.now()-lastRead>12000))await readChat(chat);
       }catch(e){report(e);}
     }
+    retryDelay=5000;
   }catch(e){
-    online=false;connection({});$("offline").hidden=false;$("offlineInfo").textContent="Abra o atalho Abrir WhatsApp da plataforma.cmd. "+e.message;
+    online=false;connection({});$("offline").hidden=false;
+    retryAt=Date.now()+retryDelay;retryDelay=Math.min(30000,2*retryDelay);
+    $("offlineInfo").textContent=e.message+" Vamos tentar reconectar automaticamente.";
     $(page).hidden=true;$("new").hidden=true;
   }finally{refreshing=false;}
 }
@@ -211,6 +219,7 @@ function mode(note){
   $("reply").placeholder=note?"Nota privada, visível só neste computador":"Digite uma mensagem ou / para ações";
   $("reply").value=drafts.get(chat+note)||"";
   $("sendReply").replaceChildren(actionIcon(note?"save":"send"),note?"Salvar":"Enviar");
+  $("sendReply").setAttribute("aria-label",note?"Salvar":"Enviar");
   if(note)showNotes();
 }
 $("reply").oninput=()=>drafts.set(chat+noteMode,$("reply").value);
@@ -247,6 +256,7 @@ function renderChats(){
   if(!$("threads").childElementCount)$("threads").append(el("p","Nenhuma conversa neste filtro.","center"));
 }
 function resetThread(){
+  composer?.discard();
   pictures.detach($("messages"));$("chatAvatar").hidden=true;$("chatAvatar").replaceChildren();delete $("chatAvatar").dataset.contact;
   readNumber++;
   chat="";info={};chatVersion="";
@@ -309,7 +319,7 @@ function voicePlayer(id,m){
         for(const other of $("messages").querySelectorAll("audio"))if(player!==other)other.pause();
       };
       player.src=audio;wrap.replaceChildren(player,speed);
-      if(requested===audioRequest&&!document.hidden)await player.play().catch(()=>{});
+      if(requested===audioRequest&&!document.hidden&&!$("attachmentDialog").open)await player.play().catch(()=>{});
     }catch{unavailable();}
   };
   return wrap;
@@ -466,7 +476,7 @@ function quick(){
 $("crmAction").onclick=act(contactCRM);$("finish").onclick=act(finish);
 $("closeActions").onclick=()=>actions.close();$("bolt").onclick=quick;
 document.addEventListener("keydown",e=>{
-  if(page!=="conversas"||!chat||actions.open||wizard.open)return;
+  if(page!=="conversas"||!chat||actions.open||wizard.open||$("attachmentDialog").open||$("photoDialog").open)return;
   if(((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k")||
     (e.key==="/"&&e.target===$("reply")&&!e.target.value)){e.preventDefault();quick();}
 });
@@ -741,11 +751,28 @@ async function save(active){
   }catch(e){report(e);}finally{saving=false;}
 }
 $("draft").onclick=()=>save(false);$("activate").onclick=()=>save(true);
+const composer=page==="conversas"?window.createComposer({
+  target:()=>!chat||noteMode||status.status!=="ready"||sending?null:
+    {id:chat,sender:status.number,name:$("chatTitle").textContent,phone:$("phone").textContent},
+  send:async(target,upload,text)=>{
+    if(chat!==target.id||status.number!==target.sender||noteMode||sending)throw Error("Abra de novo a conversa antes de enviar.");
+    sending=true;
+    try{
+      const result=await api("sendAttachment",{id:target.id,upload,text});
+      if(!result?.ok)throw Error("Envio sem confirmação. Confira a conversa antes de tentar de novo.");
+      if(chat===target.id&&target.sender===status.number){
+        lastList=0;notice(upload.kind==="voice"?"Áudio enviado.":"Anexo enviado.",true);
+        void readChat(chat).catch(report);void syncList(status);
+      }
+    }finally{sending=false;}
+  },report
+}):null;
 (async()=>{
   try{
     const profile=await cloud("session=profile");
     window.showAdminLink(profile.admin);
     await refresh(true);
-    setInterval(()=>{if(online)refresh();},page==="conexao"?3500:page==="conversas"?3000:6000);
+    // Somente a leitura de estado é repetida. Nunca repetir envios.
+    setInterval(()=>{if(online||Date.now()>=retryAt)refresh();},page==="conexao"?3500:page==="conversas"?3000:6000);
   }catch(e){report(e);}
 })();

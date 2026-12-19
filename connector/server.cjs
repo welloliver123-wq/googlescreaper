@@ -57,7 +57,8 @@ async function pair(code){
     const queue=new Queue(path.join(folder,"campaigns.sqlite"));
     const wa=new Channel(profilePath(folder,user),queue);
     a={queue,wa,profile:randomBytes(16).toString("hex")};accounts.set(user,a);
-    if(resumeProfile===user&&fs.existsSync(path.join(wa.folder,"session","Default","IndexedDB")))wa.start();
+    // Só após o exchange autenticado e apenas para o perfil deste usuário.
+    wa.restore(resumeProfile===user);
   }
   const previous=a.key;
   a.key=key;a.since=Date.now();
@@ -71,7 +72,7 @@ async function dispatch(req,p){
   const s=sessions.get(req.headers["x-channel"]);
   if(!s||s.expires<Date.now())throw Object.assign(Error("unauthorized"),{status:401});
   const a=s.account,{wa,queue}=a;
-  if(["chats","messages","chatInfo","snippets","note","finish","reopen","reply","open","avatar","picture","audio"].includes(p.op)){
+  if(["chats","messages","chatInfo","snippets","note","finish","reopen","reply","open","avatar","picture","audio","sendAttachment"].includes(p.op)){
     ensure(wa.status==="ready"&&wa.number&&wa.number===p.sender,"O número conectado mudou. Atualize a página.");
   }
   switch(p.op){
@@ -91,6 +92,11 @@ async function dispatch(req,p){
       await remote("check",{key:a.key});
       ensure(wa.number===p.sender,"O número conectado mudou. Atualize a página.");
       return wa.reply(p.id,p.text);
+    case "sendAttachment":
+      return wa.sendAttachment(p.id,p.upload,p.text,async()=>{
+        await remote("check",{key:a.key});
+        ensure(wa.number===p.sender&&!req.socket.destroyed,"O envio foi interrompido. Confira a conexão.");
+      });
     case "list":return queue.list();
     case "get":return queue.get(p.id);
     case "draft":case "activate":

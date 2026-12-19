@@ -158,3 +158,67 @@ test("Voz e áudio carregam ao clicar, respeitam a origem e o limite e não abre
   assert.match((await wa.audio("1@lid","audio")).audio,/^data:audio\/mpeg;base64,/);
   assert.equal(reads,1);
 });
+
+function demoChat(){
+  const {Channel}=require("./whatsapp.cjs");
+  const wa=new Channel(null,new Queue(":memory:")),calls=[];
+  wa.status="ready";wa.number="conta";wa.knownChats.add("1@lid");
+  wa.client={
+    getChatById:async id=>({id:{_serialized:id}}),
+    sendMessage:async(...args)=>{calls.push(args);return {id:"ok"};}
+  };
+  return {wa,calls};
+}
+test("Anexos exigem conversa individual, autorização atual e formato permitido",async()=>{
+  const {wa,calls}=demoChat(),ok=async()=>{};
+  const file={kind:"document",name:"guia.pdf",data:Buffer.from("%PDF-1.7\n").toString("base64")};
+  const send=(upload,check=ok)=>wa.sendAttachment("1@lid",upload,"  Receba o guia  ",check);
+  await assert.rejects(wa.sendAttachment("1@g.us",file,"",ok));
+  await assert.rejects(wa.sendAttachment("2@lid",file,"",ok));
+  for(const change of [{name:"x.exe"},{name:"../guia.pdf"},{name:"foto.png",kind:"image"},
+    {kind:"image"},{data:""},{data:"%%%"},{data:"a".repeat(14000000)}])
+    await assert.rejects(send({...file,...change}));
+  await assert.rejects(send(file,async()=>{throw Error("sem permissão");}));
+  assert.equal(calls.length,0);
+  assert.deepEqual(await send(file),{ok:true});
+  assert.equal(calls[0][0],"1@lid");assert.equal(calls[0][1].mimetype,"application/pdf");
+  assert.equal(calls[0][1].filename,"guia.pdf");assert.equal(calls[0][2].sendMediaAsDocument,true);
+  assert.equal(calls[0][2].caption,"Receba o guia");
+  const png=require("node:fs").readFileSync(require("node:path").join(__dirname,"../frontend/img/logo.png"));
+  await send({kind:"image",name:"foto.PNG",data:png.toString("base64")});
+  assert.equal(calls[1][1].mimetype,"image/png");assert.equal(calls[1][2].sendMediaAsDocument,false);
+  await assert.rejects(send(file,async()=>{wa.client=null;}));
+  assert.equal(calls.length,2);
+});
+test("Bloqueia envio duplicado enquanto um anexo está em andamento",async()=>{
+  const {wa,calls}=demoChat();
+  const file={kind:"document",name:"texto.txt",data:"T2k="};
+  const first=wa.sendAttachment("1@lid",file,"",async()=>{});
+  await assert.rejects(wa.sendAttachment("1@lid",file,"",async()=>{}),/andamento/);
+  await first;
+  assert.equal(calls.length,1);
+});
+test("Converte gravação WebM em voz Ogg Opus e rejeita áudio inválido",async t=>{
+  const {wa,calls}=demoChat();
+  const send=data=>wa.sendAttachment("1@lid",{kind:"voice",data:data.toString("base64")},"",async()=>{});
+  await assert.rejects(send(Buffer.from("arquivo estranho")));assert.equal(calls.length,0);
+  const exe=require("./outgoing.cjs").ffmpeg();
+  if(!exe)return t.skip("FFmpeg ausente");
+  const demo=require("node:child_process").execFileSync(exe,["-loglevel","error","-f","lavfi","-i",
+    "sine=duration=1","-c:a","libopus","-f","webm","pipe:1"],{windowsHide:true});
+  await send(demo);
+  const [,voice,options]=calls[0],bytes=Buffer.from(voice.data,"base64");
+  assert.equal(voice.mimetype,"audio/ogg; codecs=opus");assert.equal(options.sendAudioAsVoice,true);
+  assert.equal(bytes.toString("ascii",0,4),"OggS");assert.ok(bytes.includes("OpusHead"));
+});
+test("Reabrir o conector só retoma um perfil vinculado, respeitando Desconectar",async t=>{
+  const {wa}=demoChat(),fs=require("node:fs"),p=require("node:path");
+  const folder=fs.mkdtempSync(p.join(require("node:os").tmpdir(),"listas-local-"));
+  t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));
+  wa.folder=folder;wa.client=null;
+  let starts=0;wa.start=()=>{starts++;};
+  fs.mkdirSync(p.join(folder,"session","Default","IndexedDB"),{recursive:true});
+  wa.restore();assert.equal(starts,0);
+  wa.remember(true);wa.restore();assert.equal(starts,1);
+  await wa.disconnect();wa.restore();assert.equal(starts,1);
+});

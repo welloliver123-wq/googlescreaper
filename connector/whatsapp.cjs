@@ -5,6 +5,7 @@ const {Client,LocalAuth,MessageMedia}=require("whatsapp-web.js");
 const QR=require("qrcode");
 const {ensure}=require("./queue.cjs");
 const mediaFiles=require("./media.cjs");
+const {prepare}=require("./outgoing.cjs");
 const direct=id=>typeof id==="string"&&/^\d+@(c\.us|lid)$/.test(id);
 const wid=value=>value?._serialized||value?.$1;
 function thread(c){
@@ -35,6 +36,19 @@ class Channel{
   summary(showQR=false){
     return {status:this.status,number:this.number||"",changes:this.changes,qr:showQR&&this.status==="qr"?this.qr:undefined};
   }
+  remember(active){
+    if(!this.folder)return;
+    const marker=path.join(this.folder,"linked");
+    try{
+      if(active)fs.writeFileSync(marker,"1");
+      else fs.rmSync(marker,{force:true});
+    }catch{console.warn("Não foi possível atualizar o indicador de conexão.");}
+  }
+  restore(previouslyActive=false){
+    if(!this.folder||(!previouslyActive&&!fs.existsSync(path.join(this.folder,"linked"))))return;
+    if(!fs.existsSync(path.join(this.folder,"session","Default","IndexedDB")))return;
+    try{this.start();}catch{this.status="error";this.queue.pauseAll();}
+  }
   start(retry=true){
     if(this.client||this.status==="starting")return this.summary(true);
     const executablePath=[process.env.CHROME_PATH,
@@ -55,6 +69,8 @@ class Channel{
       this.status=status;this.qr=null;this.epoch++;
     };
     client.on("qr",async raw=>{
+      if(this.client!==client)return;
+      this.remember(false);
       update("qr");
       const epoch=this.epoch;
       try{
@@ -67,6 +83,7 @@ class Channel{
       if(this.client!==client)return;
       this.number=client.info?.wid?.user||"";
       update(this.number?"ready":"error");
+      this.remember(!!this.number);
       if(this.number)console.info(new Date().toISOString(),"WhatsApp conectado.");
     });
     client.on("auth_failure",()=>this.failed(client,"autenticação"));
@@ -116,6 +133,7 @@ class Channel{
     this.queue.pauseAll();client.destroy().catch(()=>{});
   }
   async disconnect(){
+    this.remember(false);
     this.clearSession();
     const client=this.client;
     const ready=this.status==="ready";
@@ -190,7 +208,9 @@ class Channel{
       const key=wid(m.id),kind=mediaFiles.kind(m),available=!!key&&mediaFiles.canLoad(m);
       const audio=available&&mediaFiles.audioType(m),image=available&&!audio;
       if(available)files.set(key,m);
-      const text=m.type==="chat"?m.body:kind?(m.hasMedia&&m.body||""):(m.hasMedia?"[Mídia]":"[Mensagem do WhatsApp]");
+      const doc=m.type==="document"&&!kind&&m.hasMedia;
+      const text=doc?["Documento · "+String(m.rawData?.filename||"Arquivo").slice(0,180),m.body].filter(Boolean).join("\n"):
+        m.type==="chat"?m.body:kind?(m.hasMedia&&m.body||""):(m.hasMedia?"[Mídia]":"[Mensagem do WhatsApp]");
       return {text,mine:m.fromMe,time:m.timestamp,id:key,image,audio,kind,duration:audio?Number(m.duration)||0:0};
     });
     this.recentMedia.delete(id);
@@ -198,11 +218,31 @@ class Channel{
     this.recentMedia.set(id,files);
     return result;
   }
-  async reply(id,text){
-    ensure(direct(id)&&typeof text==="string"&&text.trim()&&text.length<=3500);
-    const c=this.online();
+  async verifyChat(c,id){
+    ensure(direct(id));
     const chat=await c.getChatById(id);
     ensure(c===this.client&&(chat?!chat.isGroup&&wid(chat.id)===id:this.opened.has(id)),"Abra a conversa novamente.");
+  }
+  async sendAttachment(id,upload,caption,check){
+    const c=this.online();
+    ensure(direct(id)&&(this.knownChats.has(id)||this.opened.has(id)||this.recentMedia.has(id)),"Abra a conversa novamente.");
+    ensure(!this.uploading,"Aguarde o envio em andamento.");
+    this.uploading=true;
+    try{
+      const {media,options}=await prepare(upload,caption);
+      await this.verifyChat(c,id);
+      await check();
+      ensure(c===this.client&&this.status==="ready","A conexão mudou. Confira o destinatário.");
+      const result=await c.sendMessage(id,media,{sendSeen:false,linkPreview:false,...options});
+      ensure(result?.id,"Confirmação pendente. Confira a conversa antes de tentar de novo.");
+      this.changes++;
+      return {ok:true};
+    }finally{this.uploading=false;}
+  }
+  async reply(id,text){
+    ensure(typeof text==="string"&&text.trim()&&text.length<=3500);
+    const c=this.online();
+    await this.verifyChat(c,id);
     const m=await c.sendMessage(id,text.trim(),{sendSeen:false,linkPreview:false});
     ensure(m?.id,"O WhatsApp não confirmou o envio.");return {ok:true};
   }

@@ -9,6 +9,7 @@
 <link rel="stylesheet" href="/admin.css">
 <link rel="stylesheet" href="/channel.css">
 <script src="/pictures.js" defer></script>
+<script src="/composer.js" defer></script>
 <script src="/channel.js" defer></script>
 </head>
 <body>
@@ -75,13 +76,44 @@
         <div class="composeTabs" id="modes" hidden><button id="writeChat" aria-pressed="true">Responder</button><button id="noteMode">Notas internas</button><small id="inputHint">Enter envia · Shift+Enter pula linha</small></div>
         <form id="answer" hidden>
           <button id="bolt" type="button" title="Ações rápidas" aria-label="Ações rápidas"><i data-ic="bolt"></i></button>
+          <button id="attachChat" type="button" class="tool" title="Anexar imagem ou documento" aria-label="Anexar imagem ou documento"><i data-ic="clip"></i></button>
+          <input id="chatFile" type="file" hidden accept=".png,.jpg,.jpeg,.webp,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.odt,.ods,.odp">
           <textarea id="reply" rows="2" maxlength="3500" aria-label="Resposta" aria-describedby="inputHint" placeholder="Digite uma mensagem ou / para ações" required></textarea>
-          <button class="primary" id="sendReply"><i data-ic="send"></i>Enviar</button>
+          <button id="recordVoice" type="button" class="tool" title="Gravar áudio" aria-label="Gravar áudio"><i data-ic="mic"></i></button>
+          <button class="primary" id="sendReply" aria-label="Enviar"><i data-ic="send"></i>Enviar</button>
         </form>
       </div>
     </div>
   </section>
 </main>
+<dialog id="attachmentDialog" aria-labelledby="uploadTitle">
+  <div class="uploadHeader">
+    <div class="stretch"><h2 id="uploadTitle">Enviar anexo</h2><p id="uploadTo"></p></div>
+    <button class="quiet" id="closeUpload" aria-label="Fechar prévia"><i data-ic="x"></i></button>
+  </div>
+  <div class="uploadBody">
+    <div id="recording" hidden>
+      <div class="recordClock"><span class="recordDot"></span><strong id="elapsed">00:00</strong><span> / 05:00</span></div>
+      <p id="recordStatus" role="status"></p>
+      <div class="recordControls">
+        <button class="secondary" id="pauseVoice">Pausar</button>
+        <button class="dark" id="stopVoice"><i data-ic="stop"></i>Parar e revisar</button>
+      </div>
+    </div>
+    <div id="uploadPreview" hidden></div>
+    <div id="uploadDetails" hidden>
+      <i data-ic="file"></i><div class="stretch"><strong id="uploadName"></strong><small id="uploadSize"></small></div>
+    </div>
+    <label id="captionField" hidden>Legenda opcional<textarea id="uploadCaption" rows="2" maxlength="1024" placeholder="Escreva uma legenda…"></textarea></label>
+    <p id="uploadInfo" role="status"></p>
+    <p id="uploadError" role="alert" hidden></p>
+  </div>
+  <div class="uploadFoot">
+    <button class="quiet" id="cancelUpload">Cancelar</button>
+    <button id="restartVoice" class="secondary" hidden>Gravar de novo</button>
+    <button id="sendUpload" class="primary" disabled><i data-ic="send"></i><span>Enviar</span></button>
+  </div>
+</dialog>
 <dialog id="photoDialog" aria-label="Imagem da conversa">
   <button id="closePhoto" aria-label="Fechar imagem"><i data-ic="x"></i></button>
   <img id="largePhoto" alt="Imagem ampliada">

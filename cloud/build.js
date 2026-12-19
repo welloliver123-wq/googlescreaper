@@ -18,7 +18,7 @@ for (const file of ["index.html","painel.html"]) {
   if (!html.includes('id="logout"') || !html.includes('src="/session.js"') || html.includes("/classic")) throw Error(file);
   fs.writeFileSync("public/"+file,html);
 }
-for(const file of ["channel.html","channel.js","channel.css","pictures.js"])fs.copyFileSync("cloud/"+file,"public/"+file);
+for(const file of ["channel.html","channel.js","channel.css","pictures.js","composer.js"])fs.copyFileSync("cloud/"+file,"public/"+file);
 for(const file of ["index.html","painel.html","admin.html","crm.html","channel.html"]){
   const html=fs.readFileSync("public/"+file,"utf8")
     .replace("</head>",'<link rel="stylesheet" href="/nav.css"></head>')

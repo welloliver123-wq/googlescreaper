@@ -174,3 +174,52 @@ textarea{resize:vertical}
 .account{flex-wrap:wrap}.step .pair{grid-template-columns:1fr}
 .step .line{flex-wrap:wrap}.step input:not([type=checkbox]),.step select,textarea{font-size:16px}
 }
+
+#answer .tool,#answer #bolt{flex:none;width:37px;height:37px;padding:8px}
+#answer .tool{color:#425777;background:#f2f5f9}
+#answer #recordVoice{color:var(--green);background:#e4f6ef}
+#answer .tool:hover{border-color:#b7cbd7}
+#answer #recordVoice:hover{background:#d4f1e5}
+#answer.internal .tool{display:none}
+#answer #sendReply{flex:none}
+#attachmentDialog{width:min(490px,95vw);max-width:95vw;background:#fff}
+.uploadHeader,.uploadFoot,.recordControls,.recordClock,#uploadDetails{display:flex;align-items:center;gap:10px}
+.uploadHeader,.uploadFoot{padding:16px 20px}
+.uploadHeader{border-bottom:1px solid var(--line)}
+.uploadHeader h2{font-size:18px;margin:0 0 4px;letter-spacing:-.3px}
+#uploadTo,#uploadInfo,#uploadSize,#recordStatus{display:block;color:var(--muted);font-size:13px;line-height:1.45;margin:0;overflow-wrap:anywhere}
+#closeUpload{align-self:flex-start;padding:8px;color:var(--muted)}
+.uploadBody{padding:20px;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+#uploadPreview{background:#f3f6fa;border-radius:13px;overflow:hidden;text-align:center}
+#uploadPreview img{display:block;max-width:100%;max-height:clamp(100px,94dvh - 465px,35dvh);object-fit:contain;margin:auto}
+#uploadPreview audio{display:block;width:100%;height:55px}
+#uploadDetails{border:1px solid var(--line);border-radius:12px;padding:12px;font-size:14px;overflow-wrap:anywhere}
+#uploadDetails i{background:#e8effc;color:#275fa7;border-radius:9px;padding:10px}
+#uploadSize{font-size:12px;margin-top:2px}
+#captionField{font-size:13px;font-weight:600}
+#uploadCaption{display:block;margin-top:7px;resize:vertical;max-height:25dvh}
+#uploadError{border-radius:10px;background:#fff1ed;color:#a03825;margin:0;padding:12px;font-size:14px}
+#uploadInfo:empty{display:none}
+#recording{background:#f5f8fb;text-align:center;border-radius:13px;padding:22px 10px}
+.recordClock,.recordControls{justify-content:center;flex-wrap:wrap}
+.recordClock{font-variant-numeric:tabular-nums;color:var(--muted);gap:8px}
+.recordClock strong{font-size:31px;color:var(--ink);font-weight:600}
+.recordDot{width:10px;height:10px;border-radius:50%;background:#da433a;box-shadow:0 0 0 5px #ffe4e1;margin-right:6px}
+.paused .recordDot{background:#8596ad;box-shadow:0 0 0 5px #e6ebf0}
+#recordStatus{margin:5px 0 18px}
+.uploadFoot{justify-content:flex-end;border-top:1px solid var(--line);gap:8px;flex-wrap:wrap;position:sticky;bottom:0;background:white}
+#cancelUpload{margin-right:auto;color:#4c5c76}
+#sendUpload{background:var(--green)}
+#sendUpload:not(:disabled):hover{background:#055d49}
+@media(max-width:960px){
+ #answer{gap:5px;padding:8px}
+ #answer #sendReply{font-size:0;gap:0;width:37px;padding:8px}
+ #answer #sendReply i{display:inline-flex}
+}
+@media(max-width:480px){
+ #answer .tool,#answer #bolt,#answer #sendReply{width:33px;padding:6px}
+ #answer textarea{padding:7px}
+ .uploadHeader,.uploadBody,.uploadFoot{padding:14px}
+ .uploadFoot button{padding:9px;font-size:12px}
+ #restartVoice:not([hidden])+#sendUpload{width:100%}
+}
