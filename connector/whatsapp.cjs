@@ -4,7 +4,15 @@ const path=require("node:path");
 const {Client,LocalAuth,MessageMedia}=require("whatsapp-web.js");
 const QR=require("qrcode");
 const {ensure}=require("./queue.cjs");
+const images=require("./images.cjs");
 const direct=id=>typeof id==="string"&&/^\d+@(c\.us|lid)$/.test(id);
+const wid=value=>value?._serialized||value?.$1;
+function thread(c){
+  const m=c.lastMessage;
+  const last=m?.type==="chat"?m.body:images.kind(m)||(m?.hasMedia?"Mídia":"");
+  return {id:wid(c.id),name:String(c.name||c.id.user||wid(c.id).split("@")[0]),unread:c.unreadCount||0,
+    mine:!!m?.fromMe,last:String(last||"").slice(0,100),time:c.timestamp||0};
+}
 // O Chrome precisa de espaço para os arquivos do IndexedDB abaixo de session/Default.
 function profilePath(folder,user,localRoot=process.env.LOCALAPPDATA,platform=process.platform){
   const old=path.join(folder,"profile");
@@ -17,9 +25,15 @@ function profilePath(folder,user,localRoot=process.env.LOCALAPPDATA,platform=pro
   return short;
 }
 class Channel{
-  constructor(folder,queue){this.folder=folder;this.queue=queue;this.status="offline";this.epoch=0;}
+  constructor(folder,queue){
+    this.folder=folder;this.queue=queue;this.status="offline";this.epoch=0;
+    this.clearSession();
+  }
+  clearSession(){
+    this.pictureMessages=new Map();this.knownChats=new Set();this.opened=new Map();this.changes=0;
+  }
   summary(showQR=false){
-    return {status:this.status,number:this.number||"",qr:showQR&&this.status==="qr"?this.qr:undefined};
+    return {status:this.status,number:this.number||"",changes:this.changes,qr:showQR&&this.status==="qr"?this.qr:undefined};
   }
   start(retry=true){
     if(this.client||this.status==="starting")return this.summary(true);
@@ -29,6 +43,7 @@ class Channel{
       path.join(process.env.LOCALAPPDATA||"","Google/Chrome/Application/chrome.exe")].find(s=>s&&fs.existsSync(s));
     ensure(executablePath,"Instale o Chrome ou o Edge para conectar.");
     this.status="starting";
+    this.clearSession();
     this.number=null;
     const client=this.client=new Client({
       authStrategy:new LocalAuth({dataPath:this.folder}),webVersionCache:{type:"none"},
@@ -52,8 +67,12 @@ class Channel{
       if(this.client!==client)return;
       this.number=client.info?.wid?.user||"";
       update(this.number?"ready":"error");
+      if(this.number)console.info(new Date().toISOString(),"WhatsApp conectado.");
     });
     client.on("auth_failure",()=>this.failed(client,"autenticação"));
+    for(const event of ["message_create","message_edit","message_revoke_everyone","unread_count"]){
+      client.on(event,()=>{if(this.client===client)this.changes++;});
+    }
     client.on("disconnected",reason=>{
       // Uma tentativa anterior sem leitura do QR pode encerrar a sessão ao reabrir.
       if(reason==="LOGOUT"&&retry&&this.status==="starting")return this.reopen(client);
@@ -91,11 +110,13 @@ class Channel{
   }
   failed(client,stage="QR"){
     if(this.client!==client)return;
+    this.clearSession();
     console.error(new Date().toISOString(),"Conexão interrompida durante",stage);
     this.status="error";this.qr=null;this.client=null;this.number=null;
     this.queue.pauseAll();client.destroy().catch(()=>{});
   }
   async disconnect(){
+    this.clearSession();
     const client=this.client;
     const ready=this.status==="ready";
     this.queue.pauseAll();
@@ -112,41 +133,83 @@ class Channel{
     ensure(this.status==="ready"&&this.client,"Conecte o WhatsApp para continuar.");return this.client;
   }
   async chats(){
-    return (await this.online().getChats()).filter(c=>!c.isGroup&&direct(c.id._serialized))
-      .map(c=>({id:c.id._serialized,name:c.name||c.id.user,unread:c.unreadCount||0,mine:!!c.lastMessage?.fromMe,
-        last:c.lastMessage?.type==="chat"?c.lastMessage.body.slice(0,100):"",time:c.timestamp||0}))
+    const client=this.online(),chats=await client.getChats();
+    ensure(client===this.client);
+    const rows=chats.filter(c=>!c.isGroup&&direct(wid(c.id))).map(thread)
       .sort((a,b)=>b.time-a.time).slice(0,200).map(t=>({...t,closed:this.queue.info(this.number,t.id).closed>t.time*1000}));
+    this.knownChats=new Set(rows.map(t=>t.id));
+    return rows;
+  }
+  async open(phone){
+    ensure(typeof phone==="string"&&/^[1-9]\d{7,14}$/.test(phone),"Confira o telefone com DDI e DDD.");
+    const client=this.online();
+    const resolved=wid(await client.getNumberId(phone));
+    ensure(direct(resolved),"O WhatsApp não confirmou este número. Confira o telefone do lead.");
+    const c=await client.getChatById(resolved);
+    ensure(client===this.client&&!c?.isGroup&&(!c||direct(wid(c.id))),"Não foi possível abrir a conversa individual.");
+    const row=c?thread(c):{id:resolved,name:"+"+phone,time:0,unread:0,last:"",mine:false};
+    const canonical=resolved.endsWith("@c.us")?resolved.split("@")[0]:phone;
+    if(!row.name||row.name===row.id.split("@")[0])row.name="+"+canonical;
+    if(this.opened.size>=200)this.opened.delete(this.opened.keys().next().value);
+    this.opened.set(row.id,canonical);
+    return {...row,phone:canonical,closed:this.queue.info(this.number,row.id).closed>row.time*1000};
+  }
+  async avatar(id){
+    const client=this.online();
+    ensure(direct(id)&&(this.knownChats.has(id)||this.opened.has(id)));
+    const image=await images.avatar(client,id).catch(()=>null);
+    ensure(client===this.client);
+    return {image};
+  }
+  async picture(id,messageId){
+    const client=this.online();
+    const m=this.pictureMessages.get(id)?.get(messageId);
+    ensure(direct(id)&&m,"Imagem não disponível nesta conversa.");
+    const image=await images.picture(m).catch(()=>null);
+    ensure(client===this.client&&this.pictureMessages.get(id)?.has(messageId));
+    return {image};
   }
   async info(id){
     ensure(direct(id));
     const client=this.online();
-    const phone=await contactPhone(client,id).catch(()=>"");
+    const phone=this.opened.get(id)||await contactPhone(client,id).catch(()=>"");
     ensure(client===this.client);
     return {...this.queue.info(this.number,id),phone};
   }
   async messages(id){
     ensure(direct(id));
-    const chat=await this.online().getChatById(id);
-    return (await chat.fetchMessages({limit:60})).map(m=>({
-      text:m.type==="chat"?m.body:(m.hasMedia?"[Mídia]":"[Mensagem do WhatsApp]"),
-      mine:m.fromMe,time:m.timestamp,id:m.id._serialized
-    }));
+    const client=this.online(),chat=await client.getChatById(id);
+    if(!chat&&this.opened.has(id))return [];
+    ensure(chat&&!chat.isGroup&&wid(chat.id)===id,"Abra novamente a conversa.");
+    const messages=await chat.fetchMessages({limit:60});
+    ensure(client===this.client);
+    const pictures=new Map();
+    const result=messages.map(m=>{
+      const key=wid(m.id),kind=images.kind(m),image=!!key&&images.canLoad(m);
+      if(image)pictures.set(key,m);
+      const text=m.type==="chat"?m.body:kind?(m.body||""):(m.hasMedia?"[Mídia]":"[Mensagem do WhatsApp]");
+      return {text,mine:m.fromMe,time:m.timestamp,id:key,image,kind};
+    });
+    this.pictureMessages.delete(id);
+    if(this.pictureMessages.size>=6)this.pictureMessages.delete(this.pictureMessages.keys().next().value);
+    this.pictureMessages.set(id,pictures);
+    return result;
   }
   async reply(id,text){
     ensure(direct(id)&&typeof text==="string"&&text.trim()&&text.length<=3500);
     const c=this.online();
     const chat=await c.getChatById(id);
-    ensure(!chat.isGroup&&chat.id?._serialized===id,"Abra uma conversa existente.");
+    ensure(c===this.client&&(chat?!chat.isGroup&&wid(chat.id)===id:this.opened.has(id)),"Abra a conversa novamente.");
     const m=await c.sendMessage(id,text.trim(),{sendSeen:false,linkPreview:false});
     ensure(m?.id,"O WhatsApp não confirmou o envio.");return {ok:true};
   }
   async send(phone,text,media,valid){
     const c=this.online();
     const dest=await c.getNumberId(phone);
-    if(!dest||!direct(dest._serialized))return "invalid";
+    if(!direct(wid(dest)))return "invalid";
     if(!valid()||c!==this.client)return "skipped";
     const content=media?new MessageMedia(media.type,media.data,media.name):text;
-    const response=await c.sendMessage(dest._serialized,content,{
+    const response=await c.sendMessage(wid(dest),content,{
       sendSeen:false,linkPreview:false,...(media?{caption:text,sendMediaAsDocument:!media.type.startsWith("image/")}:{} )
     });
     if(!response?.id)throw Error();

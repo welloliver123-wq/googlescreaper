@@ -10,6 +10,9 @@ const site="https://googlescreaper.vercel.app";
 const port=8794;
 const accounts=new Map(),sessions=new Map();
 const base=path.resolve(__dirname,"..","local","whatsapp");
+// Na atualização local, retomar uma vez o perfil já ativo, após validar o dono.
+const resumeProfile=process.env.LISTAS_RESTORE_PROFILE;
+delete process.env.LISTAS_RESTORE_PROFILE;
 const pending=[];
 // O WhatsApp Web pode rejeitar eventos tardios de uma aba que acabou de fechar.
 process.on("unhandledRejection",error=>{
@@ -54,6 +57,7 @@ async function pair(code){
     const queue=new Queue(path.join(folder,"campaigns.sqlite"));
     const wa=new Channel(profilePath(folder,user),queue);
     a={queue,wa,profile:randomBytes(16).toString("hex")};accounts.set(user,a);
+    if(resumeProfile===user&&fs.existsSync(path.join(wa.folder,"session","Default","IndexedDB")))wa.start();
   }
   const previous=a.key;
   a.key=key;a.since=Date.now();
@@ -67,7 +71,7 @@ async function dispatch(req,p){
   const s=sessions.get(req.headers["x-channel"]);
   if(!s||s.expires<Date.now())throw Object.assign(Error("unauthorized"),{status:401});
   const a=s.account,{wa,queue}=a;
-  if(["chats","messages","chatInfo","snippets","note","finish","reopen","reply"].includes(p.op)){
+  if(["chats","messages","chatInfo","snippets","note","finish","reopen","reply","open","avatar","picture"].includes(p.op)){
     ensure(wa.status==="ready"&&wa.number&&wa.number===p.sender,"O número conectado mudou. Atualize a página.");
   }
   switch(p.op){
@@ -75,6 +79,9 @@ async function dispatch(req,p){
     case "connect":return wa.start();
     case "disconnect":return wa.disconnect();
     case "chats":return wa.chats();
+    case "open":return wa.open(p.phone);
+    case "avatar":return wa.avatar(p.id);
+    case "picture":return wa.picture(p.id,p.messageId);
     case "chatInfo":return wa.info(p.id);
     case "note":case "finish":case "reopen":return queue.annotate(wa.number,p.id,p.op,p.text);
     case "snippets":return queue.snippets(wa.number,p.text,p.remove);

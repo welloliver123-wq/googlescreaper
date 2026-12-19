@@ -26,7 +26,7 @@ class Handler(BaseHTTPRequestHandler):
         asset={'/':'index.html','/painel':'painel.html'}.get(path)
         if path.startswith('/app/'): asset=path[5:]
         if asset:
-            if self.command != "GET" or asset not in ("index.html","painel.html","app.js","painel.js","style.css","painel.css","img/logo.png","img/favicon.png"):
+            if self.command != "GET" or asset not in ("index.html","painel.html","app.js","painel.js","contacts.js","style.css","painel.css","img/logo.png","img/favicon.png"):
                 return self.send_error(404)
             folder=root/'frontend'
             file=(folder/asset).resolve()

@@ -85,8 +85,8 @@
     head[0] = head[0].replace(/^﻿/, "");
     return body.filter((r) => r.length > 1).map((r) => {
       const row = Object.fromEntries(head.map((h, i) => [h, r[i] ?? ""]));
-      row.link = safeURL(row.link);
-      row.website = safeURL(row.website);
+      row.link = contactURL(row.link,row.phone);
+      row.website = contactURL(row.website,row.phone);
       return row;
     });
   }
@@ -107,12 +107,11 @@
   const digits = (s) => String(s || "").replace(/\D/g, "");
   const emailsOf = (r) => String(r.emails || "").split(/[\s,;]+/).filter((e) => e.includes("@"));
 
-  // Brazilian mobile (DDD + 9xxxxxxxx) → wa.me link.
-  function whatsapp(phone) {
-    let d = digits(phone);
-    if (d.startsWith("55") && d.length >= 12) d = d.slice(2);
-    return d.length === 11 && d[2] === "9" ? `https://wa.me/55${d}` : null;
-  }
+  const whatsapp = phone => window.contactLinks?.conversation(phone) || "";
+  const contactURL = (url,phone) => window.contactLinks?.whatsappURL(url,phone) || safeURL(url);
+  const internal = url => url && new URL(url).pathname === "/conversas" &&
+    new URL(url).origin === (cloud ? location.origin : "https://googlescreaper.vercel.app");
+  const target = url => internal(url) ? "" : 'target="_blank" rel="noopener noreferrer"';
 
   // Great-circle distance in meters.
   function distance(lat1, lon1, lat2, lon2) {
@@ -506,7 +505,7 @@
     const mini = [
       [fmt(rows.length), "empresas"],
       [fmt(n((r) => r.phone)), "com telefone"],
-      [fmt(n((r) => whatsapp(r.phone))), "com WhatsApp"],
+      [fmt(n((r) => whatsapp(r.phone))), "com número válido"],
       [fmt(n((r) => r.website)), "com site"],
       ...(job.email ? [[fmt(n((r) => emailsOf(r).length)), "com e-mail"]] : []),
       [avg ? avg.toFixed(1).replace(".", ",") + " ★" : "—", "nota média"],
@@ -564,13 +563,13 @@
         <td><div class="co-name">${esc(r.title)}</div><div class="co-cat">${esc(r.category)}</div></td>
         <td><div class="contact">
           ${r.phone ? `<span>${esc(r.phone)}</span>` : `<span class="none">sem telefone</span>`}
-          ${wa ? `<a class="wa" href="${wa}" target="_blank" rel="noopener">WhatsApp ↗</a>` : ""}
+          ${wa ? `<a class="wa" href="${esc(wa)}" title="Abrir em Conversas">Conversar</a>` : ""}
           ${emailsOf(r).map((m) => `<a href="mailto:${esc(m)}">${esc(m)}</a>`).join("")}
-          ${site ? `<a href="${esc(r.website)}" target="_blank" rel="noopener">${esc(site.length > 34 ? site.slice(0, 34) + "…" : site)}</a>` : ""}
+          ${site ? `<a href="${esc(r.website)}" ${target(r.website)}>${internal(r.website)?"Conversar pelo site":esc(site.length > 34 ? site.slice(0, 34) + "…" : site)}</a>` : ""}
         </div></td>
         <td class="num">${rating ? `<span class="stars">★</span> ${rating.toFixed(1).replace(".", ",")}<span class="reviews">${fmt(r.review_count)}</span>` : "—"}</td>
         <td class="addr">${esc(r.address.replace(r.title + " - ", ""))}</td>
-        <td class="row-actions">${r.link ? `<a href="${esc(r.link)}" target="_blank" rel="noopener">Maps ↗</a>` : ""}
+        <td class="row-actions">${r.link ? `<a href="${esc(r.link)}" ${target(r.link)}>Maps ↗</a>` : ""}
           ${cloud ? `<button class="btn" type="button" data-crm="${i}">+ CRM</button>` : ""}</td>
       </tr>`;
     }).join("") : `<tr><td colspan="5" class="empty">Nenhuma empresa com esses filtros.</td></tr>`;

@@ -81,3 +81,59 @@ test("Cancelar a conexão durante uma nova tentativa impede reabertura",async()=
   await wa.disconnect();await pending;
   assert.equal(count,0);assert.equal(wa.status,"offline");
 });
+test("Abrir o telefone do lead resolve a conversa correta sem enviar nada",async()=>{
+  const {Channel}=require("./whatsapp.cjs");
+  const wa=new Channel(null,new Queue(":memory:"));let sent=0;
+  wa.number="a";wa.status="ready";
+  wa.client={getNumberId:async number=>({$1:number+"@c.us"}),
+    getChatById:async()=>({id:{_serialized:"123@lid"},name:"Empresa",timestamp:100}),
+    sendMessage:async()=>sent++};
+  const row=await wa.open("5511911111111");
+  assert.equal(row.id,"123@lid");assert.equal((await wa.info(row.id)).phone,"5511911111111");
+  wa.client.getChatById=async()=>undefined;
+  const fresh=await wa.open("5511922222222");
+  assert.deepEqual(await wa.messages(fresh.id),[]);
+  await assert.rejects(wa.open("12@g.us"));
+  wa.client.getNumberId=async()=>null;
+  await assert.rejects(wa.open("5511933333333"));
+  assert.equal(sent,0);
+});
+test("Imagem sob demanda só na conversa de origem, sem códigos de mídia nem imagens de visualização única",async()=>{
+  const {Channel}=require("./whatsapp.cjs"),{Readable}=require("node:stream");
+  const wa=new Channel(null,new Queue(":memory:"));
+  const png=require("node:fs").readFileSync(require("node:path").join(__dirname,"../frontend/img/logo.png"));
+  let reads=0;
+  const m={type:"image",id:{_serialized:"a"},body:"Foto com legenda",hasMedia:true,
+    downloadMediaStream:async()=>{reads++;return {stream:Readable.from([png])};}};
+  const restricted={...m,id:{_serialized:"b"},rawData:{isViewOnce:true}};
+  wa.number="a";wa.status="ready";
+  wa.client={getChatById:async id=>({id:{_serialized:id},fetchMessages:async()=>[m,restricted]})};
+  const result=await wa.messages("101@lid");
+  assert.equal(result[0].text,"Foto com legenda");assert.equal(result[0].image,true);
+  assert.equal(result[1].image,false);assert.equal(reads,0);
+  await assert.rejects(wa.picture("101@lid","b"));
+  await assert.rejects(wa.picture("102@lid","a"));
+  assert.match((await wa.picture("101@lid","a")).image,/^data:image\/png;base64,/);
+  assert.equal(reads,1);
+  wa.clearSession();
+  await assert.rejects(wa.picture("101@lid","a"));
+});
+test("Avatar só de contato visível, com URL da rede do WhatsApp e formato de imagem permitido",async t=>{
+  const {Channel}=require("./whatsapp.cjs");
+  const wa=new Channel(null,new Queue(":memory:"));
+  wa.number="a";wa.status="ready";const id="111@lid";
+  let url="https://other.example/image",calls=0;
+  wa.client={getChats:async()=>[{id:{_serialized:id},name:"Teste"}],getProfilePicUrl:async()=>url};
+  t.mock.method(global,"fetch",async(u,options)=>{
+    calls++;assert.equal(options.redirect,"error");
+    return new Response(calls===1?require("node:fs").readFileSync(require("node:path").join(__dirname,"../frontend/img/logo.png")):"<svg onload='test'/>");
+  });
+  await assert.rejects(wa.avatar(id));
+  await wa.chats();
+  for(url of ["https://other.example/image","https://pps.whatsapp.net.other.example/img","http://pps.whatsapp.net/test","https://127.0.0.1/abc"]){
+    assert.equal((await wa.avatar(id)).image,null);
+  }
+  assert.equal(calls,0);url="https://pps.whatsapp.net/test";
+  assert.match((await wa.avatar(id)).image,/^data:image\/png;base64,/);
+  assert.equal((await wa.avatar(id)).image,null);
+});

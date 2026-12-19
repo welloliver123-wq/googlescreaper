@@ -8,6 +8,7 @@
 <link rel="icon" href="/app/img/favicon.png">
 <link rel="stylesheet" href="/admin.css">
 <link rel="stylesheet" href="/channel.css">
+<script src="/pictures.js" defer></script>
 <script src="/channel.js" defer></script>
 </head>
 <body>
@@ -56,6 +57,7 @@
     <p class="tip">Mantenha este Windows ligado e o conector em execução. Os lotes seguintes precisam de liberação manual. Uma pausa preserva o progresso.</p>
   </section>
   <section id="conversas" hidden>
+    <div id="leadStatus" class="leadStatus" hidden role="status"></div>
     <div class="box chats">
       <div class="listPane">
         <div class="search"><i data-ic="search"></i><input id="chatFind" type="search" placeholder="Buscar conversa" aria-label="Buscar conversa"></div>
@@ -64,21 +66,26 @@
       </div>
       <div class="chatPane">
         <div class="chatTitle"><button id="back" class="quiet">Voltar</button>
+          <span id="chatAvatar" class="avatar" hidden></span>
           <div class="stretch"><strong id="chatTitle">Selecione uma conversa</strong><small id="phone"></small></div>
           <button class="secondary" id="crmAction" hidden><i data-ic="users"></i>CRM</button>
           <button class="finish" id="finish" hidden>Finalizar</button>
         </div>
         <div id="messages"><p class="center">Abra uma conversa individual para ver as mensagens recentes.</p></div>
-        <div class="composeTabs" id="modes" hidden><button id="writeChat" aria-pressed="true">Responder</button><button id="noteMode">Notas internas</button><small>/ ou Ctrl K</small></div>
+        <div class="composeTabs" id="modes" hidden><button id="writeChat" aria-pressed="true">Responder</button><button id="noteMode">Notas internas</button><small id="inputHint">Enter envia · Shift+Enter pula linha</small></div>
         <form id="answer" hidden>
           <button id="bolt" type="button" title="Ações rápidas" aria-label="Ações rápidas"><i data-ic="bolt"></i></button>
-          <textarea id="reply" rows="2" maxlength="3500" aria-label="Resposta" placeholder="Digite uma mensagem ou / para ações" required></textarea>
+          <textarea id="reply" rows="2" maxlength="3500" aria-label="Resposta" aria-describedby="inputHint" placeholder="Digite uma mensagem ou / para ações" required></textarea>
           <button class="primary" id="sendReply"><i data-ic="send"></i>Enviar</button>
         </form>
       </div>
     </div>
   </section>
 </main>
+<dialog id="photoDialog" aria-label="Imagem da conversa">
+  <button id="closePhoto" aria-label="Fechar imagem"><i data-ic="x"></i></button>
+  <img id="largePhoto" alt="Imagem ampliada">
+</dialog>
 <dialog id="wizard" aria-labelledby="wizardTitle">
  <div class="wizard">
   <div class="wizardTop"><i data-ic="send"></i><div class="stretch"><h2 id="wizardTitle">Nova campanha</h2><p id="progress"></p></div>

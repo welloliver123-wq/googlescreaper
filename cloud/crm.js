@@ -192,15 +192,20 @@ function schedule(rows){
 
 function links(l){
   const bar=$("shortcuts");bar.replaceChildren();
-  function link(name,href){
-    const a=el("a",name);a.href=href;a.rel="noopener noreferrer";a.target="_blank";bar.append(a);
+  function link(name,href,internal=false){
+    const a=el("a",name);a.href=href;
+    if(!internal){a.rel="noopener noreferrer";a.target="_blank";}
+    bar.append(a);
   }
   const digits=l.phone.replace(/\D/g,"");
   if(digits)link("Ligar","tel:"+(l.phone.startsWith("+")?"+":"")+digits);
-  if(/^(55)?[1-9]\d9\d{8}$/.test(digits))link("WhatsApp","https://wa.me/"+(digits.length===11?"55":"")+digits);
+  const contact=window.contactLinks.conversation(l.phone);
+  if(contact)link("Conversar",contact,true);
   if(l.email)link("E-mail","mailto:"+encodeURIComponent(l.email).replace("%40","@"));
   for(const [name,url] of [["Site",l.website],["Google Maps",l.maps_link]]){
-    try{const u=new URL(url);if(["http:","https:"].includes(u.protocol))link(name,u.href);}catch{}
+    const wa=window.contactLinks.whatsappURL(url,l.phone);
+    if(wa){if(wa!==contact)link("Conversar pelo site",wa,true);continue;}
+    try{const u=new URL(url);if(["http:","https:"].includes(u.protocol)&&!u.username&&!u.password)link(name,u.href);}catch{}
   }
 }
 async function historyFor(l){

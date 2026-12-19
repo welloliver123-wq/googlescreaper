@@ -23,11 +23,15 @@ const labels={draft:"Rascunho",running:"Ativa",paused:"Pausada",cancelled:"Cance
 const date=ms=>new Date(ms).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",dateStyle:"short",timeStyle:"short"});
 const norm=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
 const wizard=$("wizard");
+const pictures=window.createChatPictures(api);
+let pendingPhone=["conversas","conexao"].includes(page)?(/^#tel=([1-9]\d{7,14})$/.exec(location.hash)?.[1]||""):"";
+let opening=false,leadRow=null,lastChange=-1,readNumber=0;
+if(pendingPhone&&page==="conexao")$("inbox").href="/conversas#tel="+pendingPhone;
 let token="",profileId="",expires=0,renewing,refreshing=false,online=false,status={},campaigns=[],timer,chat="",threads=[],chatVersion="";
 $("pageTitle").textContent=titles[page][0];$("intro").textContent=titles[page][1];document.title=titles[page][0]+" · Listas de empresas";
 function login(){
   token="";document.body.style.visibility="hidden";
-  location.replace("/login.html?"+page);
+  location.replace("/login.html?"+page+(pendingPhone?"#tel="+pendingPhone:""));
 }
 function notice(text,ok=false){
   if(actions.open){$("actionError").textContent=text;return;}
@@ -83,6 +87,7 @@ async function api(op,data={}){
 }
 function connection(s){
   if(page==="conversas"&&status.number&&s.number!==status.number){
+    pictures.clear();leadRow=null;
     drafts.clear();resetThread();lastList=0;threads=[];$("threads").replaceChildren();
     actions.close();wizard.close();
   }
@@ -101,10 +106,37 @@ function connection(s){
   $("qrStatus").textContent=label;
   $("qrHelp").textContent=ready?"Seu número está vinculado a esta conta.":"O QR Code é pessoal. Não compartilhe a imagem.";
   if(!ready&&page==="conversas"){
+    if(pendingPhone){
+      const connect=el("a","Conectar WhatsApp","secondary");
+      connect.href="/conexao#tel="+pendingPhone;
+      $("leadStatus").hidden=false;$("leadStatus").replaceChildren("Conecte o WhatsApp para conversar com +"+pendingPhone+".",connect);
+    }
     resetThread();if(actions.open)actions.close();threads=[];$("threads").replaceChildren(el("p","Conecte seu número na área Conexão.","center"));
     $("messages").replaceChildren();$("answer").hidden=true;$("chatTitle").textContent="Selecione uma conversa";
     document.querySelector(".chats").classList.remove("selected");
   }
+}
+async function openLead(){
+  if(!pendingPhone||opening)return;
+  const number=pendingPhone,panel=$("leadStatus"),sender=status.number;
+  opening=true;panel.hidden=false;panel.textContent="Abrindo conversa com +"+number+"…";
+  try{
+    const row=await api("open",{phone:number});
+    if(pendingPhone!==number||sender!==status.number)return;
+    leadRow=row;
+    const known=threads.find(t=>t.id===row.id);
+    if(!known)threads.unshift(row);
+    if(row.closed)$("threads").closest(".listPane").querySelector('[data-thread="closed"]').click();
+    clearLead();
+    await openThread(known||row);
+  }catch(error){
+    if(!pendingPhone)return report(error);
+    panel.replaceChildren(error.message,button("Tentar novamente",openLead),button("Fechar",clearLead,"quiet"));
+  }finally{opening=false;}
+}
+function clearLead(){
+  pendingPhone="";$("leadStatus").hidden=true;
+  history.replaceState(null,"",location.pathname);
 }
 let lastList=0;
 async function refresh(force=false){
@@ -120,10 +152,14 @@ async function refresh(force=false){
     }
     if(page==="conversas"&&s.status==="ready"){
       try{
-        if(force||Date.now()-lastList>12000){
-          threads=await api("chats");lastList=Date.now();renderChats();
+        const changed=force||lastChange!==s.changes||Date.now()-lastList>12000;
+        if(changed){
+          threads=await api("chats");lastList=Date.now();lastChange=s.changes;
+          if(leadRow&&chat===leadRow.id&&!threads.some(r=>r.id===chat))threads.unshift(leadRow);
+          renderChats();
         }
-        if(chat)await readChat(chat);
+        if(pendingPhone&&!$("leadStatus").querySelector("button"))await openLead();
+        else if(changed&&chat)await readChat(chat);
       }catch(e){report(e);}
     }
   }catch(e){
@@ -152,6 +188,7 @@ function mode(note){
   $("writeChat").setAttribute("aria-pressed",String(!note));
   $("noteMode").setAttribute("aria-pressed",String(note));
   $("answer").classList.toggle("internal",note);
+  $("inputHint").textContent=note?"Nota privada · Clique em Salvar":"Enter envia · Shift+Enter pula linha";
   $("reply").maxLength=note?1500:3500;
   $("reply").placeholder=note?"Nota privada, visível só neste computador":"Digite uma mensagem ou / para ações";
   $("reply").value=drafts.get(chat+note)||"";
@@ -159,9 +196,15 @@ function mode(note){
   if(note)showNotes();
 }
 $("reply").oninput=()=>drafts.set(chat+noteMode,$("reply").value);
+$("reply").addEventListener("keydown",e=>{
+  if(e.key!=="Enter"||e.shiftKey||e.altKey||e.ctrlKey||e.metaKey||e.isComposing||e.keyCode===229||noteMode)return;
+  e.preventDefault();
+  if(!e.repeat&&!sending&&chat&&$("reply").value.trim())$("answer").requestSubmit();
+});
 $("writeChat").onclick=act(async()=>{mode(false);await readChat(chat);});
 $("noteMode").onclick=()=>mode(true);
 function showNotes(){
+  pictures.detach($("messages"));
   const box=$("messages");box.replaceChildren(el("div","Notas internas · não são enviadas ao WhatsApp","center"));
   for(const item of info.notes||[]){
     const n=el("div",item.text,"bubble note");n.append(el("small",date(item.at)));box.append(n);
@@ -169,15 +212,16 @@ function showNotes(){
 }
 function renderChats(){
   const q=norm($("chatFind").value.trim());
+  pictures.detach($("threads"));
   $("threads").replaceChildren();
   for(const row of threads){
     if((filter==="closed")!==!!row.closed||filter==="waiting"&&row.mine||filter==="unread"&&!row.unread||
       !norm(row.name+" "+row.id.split("@")[0]).includes(q))continue;
     const b=button("",()=>openThread(row),"thread");
-    const avatar=el("span",row.name.trim().split(/\s+/).slice(0,2).map(s=>s[0]).join("").toUpperCase(),"avatar");
+    const avatar=el("span","","avatar");pictures.avatar(avatar,row);
     const label=el("div",undefined,"stretch"),meta=el("div",undefined,"threadTime");
     label.append(el("b",row.name),el("small",(row.mine?"Você · ":"")+(row.last||"Mensagem")));
-    meta.append(el("small",date(row.time*1000).slice(-5)));
+    meta.append(el("small",row.time?date(row.time*1000).slice(-5):"Nova"));
     if(row.unread)meta.append(el("span",row.unread,"unread"));
     b.append(avatar,label,meta);
     if(row.id===chat)b.setAttribute("aria-current","true");$("threads").append(b);
@@ -185,6 +229,8 @@ function renderChats(){
   if(!$("threads").childElementCount)$("threads").append(el("p","Nenhuma conversa neste filtro.","center"));
 }
 function resetThread(){
+  pictures.detach($("messages"));$("chatAvatar").hidden=true;$("chatAvatar").replaceChildren();delete $("chatAvatar").dataset.contact;
+  readNumber++;
   chat="";info={};chatVersion="";
   $("chatTitle").textContent="Selecione uma conversa";$("phone").textContent="";
   for(const id of ["answer","modes","finish","crmAction"])$(id).hidden=true;
@@ -197,7 +243,9 @@ for(const b of document.querySelectorAll("[data-thread]"))b.onclick=()=>{
   resetThread();renderChats();
 };
 async function openThread(row){
+  if(pendingPhone)clearLead();
   resetThread();chat=row.id;mode(false);
+  $("chatAvatar").hidden=false;pictures.avatar($("chatAvatar"),row);
   $("chatTitle").textContent=row.name;
   $("finish").textContent=row.closed?"Reabrir":"Finalizar";
   $("messages").replaceChildren(el("p","Carregando…","center"));
@@ -208,27 +256,32 @@ async function openThread(row){
   info=data;
   $("phone").textContent=data.phone?"+"+data.phone:"Conversa individual";
   $("finish").hidden=false;$("crmAction").hidden=!data.phone;
+  $("answer").hidden=$("modes").hidden=false;
   await readChat(chat);
 }
 $("chatFind").oninput=renderChats;
 $("back").onclick=()=>{resetThread();renderChats();};
 async function readChat(id){
   if(noteMode||!id)return;
+  const request=++readNumber;
   const rows=await api("messages",{id});
-  if(id!==chat||noteMode)return;
-  const key=id+"-"+rows.length+"-"+rows.at(-1)?.id+"-"+rows.at(-1)?.text;
+  if(id!==chat||noteMode||request!==readNumber)return;
+  const key=id+"-"+JSON.stringify(rows);
   if(key===chatVersion)return;
   const first=!chatVersion;chatVersion=key;
   const box=$("messages"),atBottom=box.scrollHeight-box.scrollTop-box.clientHeight<90;
-  box.replaceChildren();
+  pictures.detach(box);box.replaceChildren();
   let prev="";
   for(const m of rows){
     const stamp=date(m.time*1000);
     if(stamp.slice(0,10)!==prev){prev=stamp.slice(0,10);box.append(el("div",prev,"stamp"));}
-    const node=el("div",m.text,"bubble"+(m.mine?" out":""));
+    const node=el("div",undefined,"bubble"+(m.mine?" out":""));
+    if(m.image)node.append(pictures.picture(id,m));
+    else if(m.kind)node.append(el("span",m.kind+" indisponível"));
+    if(m.text)node.append(el("span",m.text));
     node.append(el("small",stamp.slice(-5)));box.append(node);
   }
-  if(!rows.length)box.append(el("p","Sem mensagens recentes.","center"));
+  if(!rows.length)box.append(el("p","Sem mensagens recentes. Escreva uma mensagem para iniciar a conversa.","center"));
   if(first||atBottom)box.scrollTop=box.scrollHeight;
   $("answer").hidden=$("modes").hidden=false;
 }
@@ -244,7 +297,7 @@ $("answer").onsubmit=async e=>{
     if(chat===id&&noteMode===note){
       if($("reply").value.trim()===text)$("reply").value="";
       if(note){info.notes=result.notes;showNotes();}
-      else{lastList=0;await readChat(id);}
+      else{lastList=0;if(refreshing)await readChat(id);else await refresh(true);}
     }
   }catch(e){report(e);}finally{sending=false;$("sendReply").disabled=false;}
 };
@@ -619,6 +672,6 @@ $("draft").onclick=()=>save(false);$("activate").onclick=()=>save(true);
     const profile=await cloud("session=profile");
     window.showAdminLink(profile.admin);
     await refresh(true);
-    setInterval(()=>{if(online)refresh();},page==="conexao"?3500:6000);
+    setInterval(()=>{if(online)refresh();},page==="conexao"?3500:page==="conversas"?3000:6000);
   }catch(e){report(e);}
 })();

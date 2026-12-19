@@ -10,6 +10,7 @@ const toPanel=location.search==="?painel";
 const toAdmin=location.search==="?admin";
 const toCRM=location.search==="?crm";
 const channel=["disparo","conversas","conexao"].find(path=>location.search==="?"+path);
+const contactHash=channel&&/^#tel=[1-9]\d{7,14}$/.test(location.hash)?location.hash:"";
 // Não armazenar tokens do link de confirmação na URL ou na sessão do navegador.
 if(fromEmail || location.search.includes("code=")) history.replaceState(null,"",location.pathname);
 function message(value,ok=false){
@@ -66,7 +67,7 @@ form.addEventListener("submit",async event=>{
       message("Confira sua caixa de entrada e o spam. Se o endereço estiver autorizado, abra o link recebido e depois entre com sua senha. Se já tiver uma conta, entre normalmente.",true);
     }else {
       for(const k of Object.keys(sessionStorage))if(k.startsWith("ms:"))sessionStorage.removeItem(k);
-      location.replace(channel?"/"+channel:toAdmin?"/admin":toCRM?"/crm":toPanel?"/painel":"/");
+      location.replace(channel?"/"+channel+contactHash:toAdmin?"/admin":toCRM?"/crm":toPanel?"/painel#sec-new":"/");
     }
   }catch{message("Serviço indisponível. Tente novamente.");}
   finally{submit.disabled=false;}

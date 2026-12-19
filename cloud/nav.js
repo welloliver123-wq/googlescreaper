@@ -26,7 +26,7 @@
   const current=page==="map"?"painel":page;
   const links=actions.map(([id,key,label],i)=>
     (i===4?'<div class="rail-divider"></div>':'')+
-    '<a class="rail-link" href="/'+id+'" title="'+label+'" aria-label="'+label+'"'+
+    '<a class="rail-link" href="/'+id+(id==="painel"?"#sec-new":"")+'" title="'+label+'" aria-label="'+label+'"'+
     (id==="admin"?' id="railAdmin" hidden':'')+(id===current?' aria-current="page"':'')+'>'+
     svg(key)+'<span>'+label+'</span></a>').join("");
   const rail=document.createElement("aside");
@@ -68,6 +68,7 @@
   }
   small.addEventListener("change",()=>mobile(false));mobile(false);
   get("railOpen").onclick=()=>mobile(true);
+  rail.querySelector("nav").addEventListener("click",e=>{if(e.target.closest("a")&&small.matches)mobile(false);});
   shade.onclick=get("railClose").onclick=()=>mobile(false);
   document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!shade.hidden)mobile(false);});
   get("railExit").onclick=()=>get("logout").click();
