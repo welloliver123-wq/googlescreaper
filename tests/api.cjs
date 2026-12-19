@@ -165,7 +165,8 @@ test("Código de conexão exige conta autenticada, POST e origem da plataforma",
   t.mock.method(global,"fetch",async(url,options)=>{
     assert.equal(url,"https://example.supabase.co/rest/v1/rpc/maps_channel");
     assert.equal(options.headers.Authorization,"Bearer demo");
-    assert.deepEqual(JSON.parse(options.body),{action:"issue",params:{}});
+    const expected=require("../cloud/target.json").origin?"issue_cloud":"issue";
+    assert.deepEqual(JSON.parse(options.body),{action:expected,params:{}});
     return Response.json({code:"teste"});
   });
   const result=await request(req);

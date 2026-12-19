@@ -1,5 +1,6 @@
 # Secrets
 .env
+*.env
 
 # Scrape outputs (may contain personal data — never commit)
 *.csv

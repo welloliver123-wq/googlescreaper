@@ -132,6 +132,13 @@ class Channel{
     this.status="error";this.qr=null;this.client=null;this.number=null;
     this.queue.pauseAll();client.destroy().catch(()=>{});
   }
+  async suspend(){
+    // Fechar o processo sem desvincular o aparelho. Desconectar continua fazendo logout.
+    const client=this.client;
+    this.queue.pauseAll();this.clearSession();
+    this.client=null;this.qr=null;this.number=null;this.status="offline";this.epoch++;
+    if(client)await client.destroy().catch(()=>{});
+  }
   async disconnect(){
     this.remember(false);
     this.clearSession();

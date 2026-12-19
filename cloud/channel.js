@@ -61,8 +61,8 @@ async function cloud(url,options={}){
 async function local(op,data={}){
   let r;
   try{
-    r=await fetch("http://127.0.0.1:8794/channel",{method:"POST",cache:"no-store",credentials:"omit",
-      headers:{"Content-Type":"application/json","X-Channel":token},body:JSON.stringify({op,...data}),signal:AbortSignal.timeout(op==="sendAttachment"?90000:35000)});
+    r=await fetch("http://127.0.0.1:8794/channel",{method:"POST",cache:"no-store",credentials:"omit",redirect:"error",
+      headers:{"Content-Type":"application/json","X-Channel":op==="pair"?"":token},body:JSON.stringify({op,...data}),signal:AbortSignal.timeout(op==="sendAttachment"?90000:35000)});
   }catch{
     if(op==="pair"||op==="status")throw Error("Abra o atalho “Abrir WhatsApp da plataforma.cmd” neste Windows e permita o acesso à rede local no navegador.");
     throw Error("Falha de comunicação com o conector. Se um envio estava em andamento, confira o histórico antes de repetir.");

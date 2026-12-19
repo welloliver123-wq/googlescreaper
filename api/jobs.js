@@ -37,7 +37,8 @@ async function handler(req,res) {
   if (query.channel==="issue") {
     if (!token) return fail(res,401,"Entre para continuar.");
     if (method!=="POST") return fail(res,405,"Operação inválida.");
-    const r=await send("/rest/v1/rpc/maps_channel",{action:"issue",params:{}},token);
+    const action=require("../cloud/target.json").origin?"issue_cloud":"issue";
+    const r=await send("/rest/v1/rpc/maps_channel",{action,params:{}},token);
     if(!r.ok)return fail(res,[401,403,429].includes(r.status)?r.status:502,"Confira a sessão e tente novamente.");
     return res.status(200).json(await r.json());
   }

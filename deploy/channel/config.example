@@ -1,0 +1,7 @@
+# No servidor, usar /etc/listas-channel.env com proprietário root e modo 0600.
+SITE_ORIGIN=https://googlescreaper.vercel.app
+CHANNEL_ORIGIN=https://wa.example.org
+SUPABASE_URL=
+SUPABASE_PUBLISHABLE_KEY=
+CHANNEL_EMAIL=
+CHANNEL_PASSWORD=

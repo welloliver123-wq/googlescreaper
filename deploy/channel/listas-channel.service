@@ -1,0 +1,35 @@
+[Unit]
+Description=Listas de empresas - conector WhatsApp
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=listas-channel
+Group=listas-channel
+WorkingDirectory=/opt/listas-channel/connector
+Environment=HOME=/var/lib/listas-channel
+Environment=CHANNEL_DATA=/var/lib/listas-channel/accounts
+Environment=PORT=8795
+Environment=CHROME_PATH=/usr/bin/chromium
+Environment=FFMPEG_PATH=/usr/bin/ffmpeg
+EnvironmentFile=/etc/listas-channel.env
+StateDirectory=listas-channel
+StateDirectoryMode=0700
+UMask=0077
+ExecStartPre=/usr/bin/mkdir -p /var/lib/listas-channel/accounts
+ExecStart=/usr/bin/node /opt/listas-channel/connector/hosted.cjs
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=40
+KillMode=mixed
+ProtectHome=true
+ProtectSystem=strict
+PrivateTmp=true
+ProtectKernelModules=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+LimitCORE=0
+
+[Install]
+WantedBy=multi-user.target

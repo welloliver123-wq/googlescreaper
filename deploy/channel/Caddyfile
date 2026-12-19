@@ -1,0 +1,13 @@
+# Exemplo para um subdomínio exclusivo. Troque o domínio antes de instalar.
+wa.example.org {
+    @canal path /channel /healthz
+    handle @canal {
+        request_body {
+            max_size 15000000
+        }
+        reverse_proxy 127.0.0.1:8795
+    }
+    handle {
+        respond 404
+    }
+}

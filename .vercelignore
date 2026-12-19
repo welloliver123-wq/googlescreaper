@@ -11,6 +11,7 @@ supabase/
 scripts/
 worker/
 connector/
+deploy/
 .claude/
 public/
 *.md
