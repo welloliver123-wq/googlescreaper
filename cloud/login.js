@@ -7,6 +7,7 @@ const params=new URLSearchParams(location.hash.slice(1));
 const fromEmail=params.has("access_token") || params.has("error") || params.has("error_code");
 const failedLink=params.has("error") || params.has("error_code");
 const toPanel=location.search==="?painel";
+const toAdmin=location.search==="?admin";
 // Não armazenar tokens do link de confirmação na URL ou na sessão do navegador.
 if(fromEmail || location.search.includes("code=")) history.replaceState(null,"",location.pathname);
 function message(value,ok=false){
@@ -21,7 +22,7 @@ function render(){
   document.title=submit.textContent+" · Listas de empresas";
   document.querySelector("#hint").textContent=creating
     ?"Use o e-mail autorizado. Você receberá um link para confirmar o cadastro."
-    :"Entre para pesquisar empresas e acessar suas listas.";
+    :toAdmin?"Entre com a conta de administrador para gerenciar os acessos.":"Entre para pesquisar empresas e acessar suas listas.";
   document.querySelector("#repeat").hidden=document.querySelector("#rule").hidden=!creating;
   confirmation.required=creating;
   confirmation.disabled=!creating;
@@ -60,7 +61,10 @@ form.addEventListener("submit",async event=>{
       history.replaceState(null,"",location.pathname+location.search+"#entrar");
       render();
       message("Confira sua caixa de entrada e o spam. Se o endereço estiver autorizado, abra o link recebido e depois entre com sua senha. Se já tiver uma conta, entre normalmente.",true);
-    }else location.replace(toPanel?"/painel":"/");
+    }else {
+      for(const k of Object.keys(sessionStorage))if(k.startsWith("ms:"))sessionStorage.removeItem(k);
+      location.replace(toAdmin?"/admin":toPanel?"/painel":"/");
+    }
   }catch{message("Serviço indisponível. Tente novamente.");}
   finally{submit.disabled=false;}
 });

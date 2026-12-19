@@ -17,18 +17,41 @@ Sem um coletor ligado, as pesquisas ficam na fila. O site e as consultas ao hist
 insert into maps_private.accounts (uid,kind) values ('UUID-DO-COLETOR','worker');
 ```
 
-3. Execute [002_cadastro.sql](supabase/migrations/002_cadastro.sql) uma vez. A regra bloqueia novos usuários fora da lista, inclusive pela API direta do Supabase, e mudanças de endereço. Ela só deve ser instalada em um projeto dedicado. Autorize cada endereço pelo SQL Editor, substituindo o exemplo abaixo. Nunca publique a lista de e-mails no Git.
+3. Execute [002_cadastro.sql](supabase/migrations/002_cadastro.sql) uma vez. A regra bloqueia novos usuários fora da lista, inclusive pela API direta do Supabase, e mudanças de endereço. Ela só deve ser instalada em um projeto dedicado. Autorize o e-mail do primeiro administrador pelo SQL Editor, substituindo o exemplo abaixo. Nunca publique a lista de e-mails no Git.
 
 ```sql
 insert into maps_private.invites(email) values (lower(trim('usuario@example.org')));
 ```
 
 4. Em Authentication, URL Configuration, configure Site URL com a URL HTTPS do site terminada em /login.html. Só depois de testar a regra, ative Allow new users to sign up, mantendo Confirm email ligado. Abra /login.html#criar e escolha uma senha de pelo menos dez caracteres. O link recebido por e-mail confirma o cadastro e libera o acesso às próprias buscas. O [serviço padrão de e-mail do Supabase](https://supabase.com/docs/guides/auth/auth-smtp) só envia para integrantes da equipe e limita a quantidade de mensagens. Para outros endereços configure SMTP próprio. Mantenha apenas os esquemas habituais da Data API com public acessível. Não exponha maps_private. Use a URL HTTPS do projeto Supabase sem barra final nas variáveis.
-5. Para desabilitar uma conta preservando dados, bloqueie a autenticação no painel e invalide suas sessões. O token de acesso já emitido pode durar até expirar. Não remova a linha de accounts nem exclua a conta sem backup, pois isso apaga suas buscas em cascata.
+
+### Controle de acessos
+
+Para uma instalação nova, conclua a confirmação do titular antes de executar [003_acessos.sql](supabase/migrations/003_acessos.sql). Na cópia aberta no editor privado do banco, insira o bloco abaixo imediatamente antes do último `commit;` e substitua o e-mail pelo endereço confirmado. Execute a migração inteira uma única vez. Em uma instalação com outros clientes já cadastrados em 002, defina também a validade de cada um antes de confirmar a transação. Sem validade, esses clientes perderão o acesso.
+
+```sql
+do $bind$
+declare chosen uuid;
+begin
+  select a.uid into strict chosen
+    from maps_private.accounts a join auth.users u on u.id=a.uid
+    where a.kind='owner' and lower(u.email)='usuario@example.org'
+      and u.email_confirmed_at is not null;
+  insert into maps_private.administrator(uid) values(chosen);
+  if not maps_private.can_search(chosen) then raise exception 'Invalid access'; end if;
+end $bind$;
+```
+
+- Entre em `/admin` com a conta vinculada. Só esse UUID pode administrar os acessos. O cadastro comum e os metadados da conta não concedem essa permissão.
+- Em **Novo acesso**, informe nome, e-mail, plano e data de validade. Use **Criar acesso** e depois **Copiar link de cadastro**. Envie o link ao cliente. Ele usa o endereço autorizado, escolhe a senha e confirma o e-mail. O link sozinho não concede acesso.
+- **Gerenciar** permite editar o nome, o plano e a validade, renovar por um período ou suspender. A validade inclui o dia selecionado, no horário de Brasília. A renovação de um plano vencido começa hoje. Um acesso suspenso precisa ser reativado separadamente.
+- O banco confere o acesso a cada pedido. A suspensão interrompe buscas pendentes ou em execução e preserva o histórico. O cliente perde acesso ao conteúdo online, mas mantém arquivos que já baixou. Evite excluir uma conta no Supabase, pois a exclusão apaga suas buscas em cascata.
+- O último login é o último registro de autenticação do Supabase. A contagem de buscas inclui as buscas ainda salvas. A aba **Atividade** mostra as 100 alterações administrativas mais recentes.
+- O plano é um nome para controle manual. As cotas são iguais para todos. Cobrança e confirmação de pagamento ficam fora do sistema. Para vender acessos, configure [SMTP próprio](https://supabase.com/docs/guides/auth/auth-smtp), verifique a entrega e use hospedagem que permita uso comercial conforme os [termos da Vercel](https://vercel.com/legal/terms).
 
 ## 2. GitHub e Vercel
 
-Na conta correta do GitHub, use repositório privado. Não envie local, .env, arquivos de dados, registros ou credenciais. Na Vercel, confira a conta e a equipe antes de importar. Escolha a raiz do repositório e o preset Other. O vercel.json usa o comando `node cloud/build.js` e publica somente public. A API Node fica em api/jobs.js. Use Node 24.x.
+Na conta correta do GitHub, publique apenas o código. Não envie local, .env, arquivos de dados, registros ou credenciais. Na Vercel, confira a conta e a equipe antes de importar. Escolha a raiz do repositório e o preset Other. O vercel.json usa o comando `node cloud/build.js` e publica somente public. A API Node fica em api/jobs.js. Use Node 24.x.
 
 Configure na Vercel, para produção, apenas as duas variáveis a seguir. Use um projeto Supabase separado para prévias ou não configure credenciais em prévias.
 
@@ -67,6 +90,9 @@ Todos os pedidos usam a mesma origem HTTPS. POST usa application/json. A funçã
 | POST | /api/jobs?session=start | Entrar com email e password |
 | POST | /api/jobs?session=register | Cadastrar o e-mail autorizado com email e password e solicitar a confirmação |
 | POST | /api/jobs?session=end | Sair com corpo {} |
+| GET | /api/jobs?session=profile | Indicar se a conta ativa é administradora |
+| GET | /api/jobs?admin=list | Listar clientes e alterações recentes, somente para o administrador |
+| POST | /api/jobs?admin=OPERAÇÃO | Usar create, edit, renew, pause ou resume. As alterações de clientes existentes exigem id e revision atuais |
 | POST | /api/jobs | Criar uma busca |
 | GET | /api/jobs | Histórico da conta |
 | GET | /api/jobs?id=UUID | Consultar o estado |

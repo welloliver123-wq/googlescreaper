@@ -85,3 +85,48 @@ test("Fluxo HTTP, campos do CSV e erros sem dados privados",async t=>{
   assert.doesNotMatch(csv.body,/internal/);
   assert.equal((await request({method:"DELETE",headers,query:{id}})).code,200);
 });
+
+test("Perfil mostra o atalho administrativo somente com autorização da sessão",async t=>{
+  settings();
+  const query={session:"profile"};
+  const req={query,headers:{cookie:"__Host-maps=demo"}};
+  assert.equal((await request({query})).code,401);
+  let status=403,admin=false;
+  t.mock.method(global,"fetch",async (url,options)=>{
+    assert.equal(url,"https://example.supabase.co/rest/v1/rpc/maps_jobs");
+    assert.deepEqual(JSON.parse(options.body),{action:"profile"});
+    assert.equal(options.headers.Authorization,"Bearer demo");
+    return Response.json({admin,email:"never-return@example.org"},{status});
+  });
+  assert.equal((await request(req)).code,403);
+  status=200;
+  assert.deepEqual((await request(req)).body,{admin:false});
+  admin=true;
+  assert.deepEqual((await request(req)).body,{admin:true});
+});
+
+test("Controle administrativo requer sessão, origem e autorização do banco",async t=>{
+  settings();
+  const h={cookie:"__Host-maps=demo"};
+  const req={method:"POST",query:{admin:"create"},headers:h,body:{name:"Conta",role:"admin",actor:"other"}};
+  assert.equal((await request({query:{admin:"list"}})).code,401);
+  assert.equal((await request({...req,headers:{...h,origin:"https://elsewhere.example"}})).code,403);
+  assert.equal((await request({...req,method:"GET"})).code,405);
+  assert.equal((await request({...req,query:{admin:"promote"}})).code,405);
+  let isAdmin=false;
+  t.mock.method(global,"fetch",async (url,options)=>{
+    assert.equal(url,"https://example.supabase.co/rest/v1/rpc/maps_admin");
+    assert.equal(options.headers.Authorization,"Bearer demo");
+    const data=JSON.parse(options.body);
+    if(!isAdmin)return Response.json({message:"internal"},{status:403});
+    if(data.action==="list")return Response.json({clients:[],events:[]});
+    assert.deepEqual(data.params,{name:"Conta"});
+    return Response.json({id});
+  });
+  assert.equal((await request(req)).code,403);
+  isAdmin=true;
+  const result=await request({headers:h,query:{admin:"list"}});
+  assert.equal(result.code,200);
+  assert.equal(result.headers["Cache-Control"],"private, no-store");
+  assert.deepEqual((await request(req)).body,{id});
+});

@@ -34,6 +34,26 @@ async function handler(req,res) {
     cookieName+"="+value+"; Secure; HttpOnly; Path=/; SameSite=Strict; Max-Age="+ttl);
   let token = headers.cookie?.match(/(?:^|;\s*)__Host-maps=([a-zA-Z0-9._-]+)(?:;|$)/)?.[1];
   const rpc = body => send("/rest/v1/rpc/maps_jobs",body,token);
+  if (query.admin !== undefined) {
+    if (!token) return fail(res,401,"Entre para continuar.");
+    const action=query.admin;
+    if (!(method==="GET" && action==="list") &&
+        !(method==="POST" && ["create","edit","renew","pause","resume"].includes(action)))
+      return fail(res,405,"Operação inválida.");
+    const params={};
+    for(const k of ["id","revision","name","email","plan","until","days"])
+      if (method==="POST" && Object.hasOwn(req.body,k)) params[k]=req.body[k];
+    const r=await send("/rest/v1/rpc/maps_admin",{action,params},token);
+    if (!r.ok) {
+      const adminErrors={
+        401:"Entre novamente para continuar.",403:"Apenas o administrador pode acessar esta área.",
+        404:"Cliente não localizado.",409:action==="create"?"Este e-mail já foi cadastrado.":"O acesso mudou. Atualize a lista.",
+        422:"Confira o nome, o e-mail, o plano e a validade.",429:"Aguarde um pouco e tente novamente."
+      };
+      return fail(res,adminErrors[r.status]?r.status:502,adminErrors[r.status]||"Não foi possível consultar os acessos.");
+    }
+    return res.status(200).json(await r.json());
+  }
   if (method === "POST" && query.session === "register") {
     const {email, password} = req.body;
     if (typeof email !== "string" || email.length>254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ||
@@ -69,11 +89,22 @@ async function handler(req,res) {
     }
     const session=await login.json();
     token=session.access_token;
-    if (!token || !(await rpc({action:"session"})).ok) return fail(res,403,"Acesso negado.");
+    if (!token) return fail(res,401,"Entre novamente.");
+    const access=await rpc({action:"session"});
+    if (!access.ok) {
+      await send("/auth/v1/logout?scope=local",{},token).catch(()=>{});
+      if(access.status===403) return fail(res,403,"Acesso suspenso ou vencido. Fale com o administrador.");
+      return fail(res,502,"Serviço indisponível. Tente novamente.");
+    }
     setSession(token,Math.min(3600,Number(session.expires_in)||1800));
     return res.status(204).end();
   }
   if (!token) return fail(res,401,"Entre para continuar.");
+  if (method==="GET" && query.session==="profile") {
+    const r=await rpc({action:"profile"});
+    if(!r.ok) return fail(res,r.status===403?403:r.status===401?401:502,"Não foi possível validar a conta.");
+    return res.status(200).json({admin:(await r.json()).admin===true});
+  }
   const id=query.id;
   if (id!==undefined && (typeof id!=="string" || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id)))
     return fail(res,400,"Identificador inválido.");

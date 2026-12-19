@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Administração · Listas de empresas</title>
+<link rel="icon" href="/app/img/favicon.png">
+<link rel="stylesheet" href="/admin.css">
+<script defer src="/admin.js"></script>
+</head>
+<body>
+<div class="shell">
+<header><div class="wrap top">
+  <a class="brand" href="/"><img src="/app/img/logo.png" alt="" width="31" height="34">Listas de empresas</a>
+  <span class="role">Administrador</span>
+  <div class="spacer"></div>
+  <a class="back" href="/painel"><i data-icon="map"></i>Voltar ao painel</a>
+  <button id="logout" class="quiet"><i data-icon="logout"></i>Sair</button>
+</div></header>
+<main class="wrap">
+  <div id="loading" role="status">Verificando acesso…</div>
+  <section id="content" hidden>
+    <div class="heading">
+      <div><h1>Controle de acessos</h1><p id="identity"></p></div>
+      <button id="create" class="primary"><i data-icon="plus"></i>Novo acesso</button>
+    </div>
+    <div class="stats" aria-label="Resumo de clientes">
+      <button class="metric" data-filter="active"><i data-icon="check"></i><span>Ativos</span><b>0</b></button>
+      <button class="metric" data-filter="pending"><i data-icon="mail"></i><span>Aguardando cadastro</span><b>0</b></button>
+      <button class="metric" data-filter="soon"><i data-icon="clock"></i><span>Vencem em 7 dias</span><b>0</b></button>
+      <button class="metric" data-filter="blocked"><i data-icon="lock"></i><span>Sem acesso</span><b>0</b></button>
+    </div>
+    <div class="switchbar">
+      <nav aria-label="Administração">
+        <button data-view="clients" aria-pressed="true">Clientes <span id="total">0</span></button>
+        <button data-view="events" aria-pressed="false">Atividade</button>
+      </nav>
+      <button id="refresh" class="quiet" title="Atualizar dados"><i data-icon="reload"></i>Atualizar</button>
+    </div>
+    <section class="box" id="clients">
+      <div class="controls">
+        <label class="search"><i data-icon="search"></i><input id="search" type="search" aria-label="Buscar clientes" placeholder="Buscar por nome, e-mail ou plano"></label>
+        <select id="status" aria-label="Filtrar situação">
+          <option value="all">Todas as situações</option>
+          <option value="active">Ativos</option>
+          <option value="pending">Aguardando cadastro</option>
+          <option value="soon">Vencem em 7 dias</option>
+          <option value="paused">Suspensos</option>
+          <option value="expired">Vencidos</option>
+          <option value="blocked">Sem acesso</option>
+        </select>
+      </div>
+      <div class="scroll" id="grid">
+        <table>
+          <thead><tr><th>Cliente</th><th>Situação</th><th>Plano</th><th>Validade</th><th>Último login</th><th>Buscas</th><th aria-label="Ações"></th></tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <div id="empty" class="empty" hidden>
+        <div class="person"><i data-icon="users"></i></div>
+        <h2>Nenhum cliente cadastrado</h2>
+        <p>Cadastre o e-mail, o plano e a validade do primeiro acesso.</p>
+        <button id="first" class="secondary">Cadastrar cliente</button>
+      </div>
+      <div class="pages"><span id="range"></span><div class="spacer"></div>
+        <button id="prev" aria-label="Página anterior"><i data-icon="left"></i></button>
+        <button id="next" aria-label="Próxima página"><i data-icon="right"></i></button>
+      </div>
+    </section>
+    <section class="box" id="events" hidden>
+      <div class="audithead"><h2>Alterações de acesso</h2><p>As 100 alterações mais recentes feitas pelo administrador.</p></div>
+      <ul id="log"></ul>
+    </section>
+    <footer>Horários de Brasília · A validade inclui o último dia. Os pagamentos são controlados fora da plataforma.</footer>
+  </section>
+</main>
+</div>
+<dialog id="drawer" aria-labelledby="title">
+<form id="form">
+  <div class="dialoghead"><h2 id="title">Novo acesso</h2><button type="button" class="quiet" id="close" aria-label="Fechar"><i data-icon="x"></i></button></div>
+  <div id="badge"></div>
+  <div id="fields">
+    <label>Nome do cliente<input id="name" required maxlength="90" placeholder="Nome ou empresa" autocomplete="off"></label>
+    <label>E-mail de acesso<input id="email" required type="email" maxlength="254" placeholder="cliente@empresa.com" autocomplete="off"></label>
+    <div class="pair">
+      <label>Plano<input id="plan" required maxlength="48" placeholder="Ex. Mensal" list="plans"><datalist id="plans"><option>Mensal</option><option>Trimestral</option><option>Anual</option><option>Teste</option></datalist></label>
+      <label>Válido até<input id="until" type="date" required></label>
+    </div>
+    <div id="periods" class="periods"><button type="button" data-days="7">7 dias</button><button type="button" data-days="30">30 dias</button><button type="button" data-days="90">90 dias</button><button type="button" data-days="365">365 dias</button></div>
+    <p id="tip"></p>
+    <button class="primary wide" id="save">Salvar acesso</button>
+  </div>
+  <section id="manage" hidden>
+    <h3>Gerenciar acesso</h3>
+    <div class="pair"><select id="duration" aria-label="Duração da renovação"><option value="30">Mais 30 dias</option><option value="7">Mais 7 dias</option><option value="90">Mais 90 dias</option><option value="365">Mais 365 dias</option></select>
+    <button class="secondary" type="button" id="renew">Renovar</button></div>
+    <button type="button" id="copy" class="secondary wide"><i data-icon="copy"></i>Copiar link de cadastro</button>
+    <button type="button" id="block" class="wide">Suspender acesso</button>
+  </section>
+  <p id="message" role="status"></p>
+</form>
+</dialog>
+<div role="status" id="toast" hidden></div>
+</body></html>

@@ -6,6 +6,8 @@ Esta versão adapta [vzbaggio/google-maps-scraper-kit](https://github.com/vzbagg
 
 Para reinstalar em outro Windows x64 com Python 3.11 ou superior, rode `python instalar_windows.py` na pasta do projeto e abra `Iniciar.cmd`. A instalação existente já tem o motor. Os binários, as credenciais e o histórico não acompanham o código.
 
+Na versão online, o titular encontra **Administrar acessos** no mapa ou no painel. A rota `/admin` permite autorizar e-mails, definir a validade dos planos, renovar e suspender acessos. Siga a [configuração do administrador](BACKEND.md#controle-de-acessos) antes de usar a versão web. O pagamento é feito fora do sistema.
+
 ---
 
 ## Documentação original do kit
