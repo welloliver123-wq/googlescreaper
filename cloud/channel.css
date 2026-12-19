@@ -111,6 +111,11 @@ textarea{resize:vertical}
 .bubble.out{background:#d9f6e9;margin-left:auto;border-radius:12px 12px 2px 12px}
 .bubble small{display:block;font-size:10px;text-align:right;margin-top:4px;color:#567468}
 #answer{padding:14px}
+#delivery{display:flex;align-items:center;gap:10px;background:#e6f5ee;color:#12654d;font-size:13px;padding:9px 14px;overflow-wrap:anywhere}
+#delivery span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+#delivery.warn{background:#fff3df;color:#78450d;flex-wrap:wrap}
+#delivery.warn span{white-space:pre-wrap;max-height:72px;overflow:auto;min-width:135px}
+#delivery button{font-size:12px;min-height:28px;padding:5px 8px}
 #back{display:none}
 .threadFilters,.composeTabs{display:flex;flex-wrap:wrap;gap:4px;padding:0 12px 12px;border-bottom:1px solid var(--line)}
 .threadFilters button,.composeTabs button{min-height:30px;padding:6px 9px;white-space:nowrap;font-size:12px;border-radius:7px;color:#607085;background:#f4f6f9}

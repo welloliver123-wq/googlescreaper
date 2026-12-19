@@ -93,7 +93,7 @@ function connection(s){
   const wasReady=status.status==="ready";
   if(page==="conversas"&&status.number&&s.number!==status.number){
     pictures.clear();leadRow=null;
-    drafts.clear();resetThread();lastList=0;threads=[];$("threads").replaceChildren();
+    drafts.clear();missed.clear();pendingText=null;resetThread();lastList=0;threads=[];$("threads").replaceChildren();
     actions.close();wizard.close();
   }
   status=s;const ready=s.status==="ready",waiting=["starting","syncing","qr"].includes(s.status);
@@ -187,7 +187,7 @@ async function refresh(force=false){
     }
     retryDelay=5000;
   }catch(e){
-    online=false;connection({});$("offline").hidden=false;
+    online=false;connection({number:status.number});$("offline").hidden=false;
     retryAt=Date.now()+retryDelay;retryDelay=Math.min(30000,2*retryDelay);
     $("offlineInfo").textContent=e.message+" Vamos tentar reconectar automaticamente.";
     $(page).hidden=true;$("new").hidden=true;
@@ -209,6 +209,28 @@ const actions=$("actions"),slot=$("actionContent");
 const activeChat=()=>threads.find(r=>r.id===chat);
 const actionIcon=k=>{const i=el("i");i.innerHTML='<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[k]+'"/></svg>';return i;};
 const drafts=new Map();
+const missed=new Map();
+let pendingText=null;
+function delivery(){
+  const box=$("delivery"),key=chat+noteMode,failed=missed.get(key);
+  box.hidden=true;box.replaceChildren();
+  if(!chat)return;
+  box.classList.toggle("warn",!!failed);
+  if(failed){
+    const restore=button("Recuperar texto",()=>{
+      const field=$("reply");
+      const combined=failed+(field.value?"\n"+field.value:"");
+      if(combined.length>field.maxLength)return notice("O texto combinado passa do limite. Copie a mensagem anterior antes de dispensá-la.");
+      field.value=combined;field.oninput();field.focus();field.setSelectionRange(0,failed.length);
+      missed.delete(key);delivery();
+    });
+    box.append(el("span","Sem confirmação. Confira o histórico antes de repetir.\n"+failed),restore,
+      button("Dispensar",()=>{missed.delete(key);delivery();},"quiet"));
+  }else if(pendingText?.key===key){
+    box.append(el("strong",noteMode?"Salvando…":"Enviando…"),el("span",pendingText.text));
+  }else return;
+  box.hidden=false;
+}
 function mode(note){
   noteMode=note;chatVersion="";
   $("writeChat").setAttribute("aria-pressed",String(!note));
@@ -220,6 +242,7 @@ function mode(note){
   $("reply").value=drafts.get(chat+note)||"";
   $("sendReply").replaceChildren(actionIcon(note?"save":"send"),note?"Salvar":"Enviar");
   $("sendReply").setAttribute("aria-label",note?"Salvar":"Enviar");
+  delivery();
   if(note)showNotes();
 }
 $("reply").oninput=()=>drafts.set(chat+noteMode,$("reply").value);
@@ -260,6 +283,7 @@ function resetThread(){
   pictures.detach($("messages"));$("chatAvatar").hidden=true;$("chatAvatar").replaceChildren();delete $("chatAvatar").dataset.contact;
   readNumber++;
   chat="";info={};chatVersion="";
+  delivery();
   $("chatTitle").textContent="Selecione uma conversa";$("phone").textContent="";
   for(const id of ["answer","modes","finish","crmAction"])$(id).hidden=true;
   $("messages").replaceChildren(el("p","Abra uma conversa para ver as mensagens recentes.","center"));
@@ -371,19 +395,32 @@ async function readChat(id){
 }
 $("answer").onsubmit=async e=>{
   e.preventDefault();
-  const text=$("reply").value.trim(),id=chat,note=noteMode;
+  const field=$("reply"),raw=field.value,text=raw.trim(),id=chat,note=noteMode,key=id+note;
   if(!text||sending||!id)return;
   if(!note&&text.startsWith("/"))return quick();
+  if(missed.has(key))return notice("Recupere ou dispense o texto anterior antes de continuar.");
   sending=true;$("sendReply").disabled=true;
+  const attempt=pendingText={key,text};
+  drafts.delete(key);field.value="";field.focus();delivery();
   try{
     const result=await api(note?"note":"reply",{id,text});
-    if(drafts.get(id+note)?.trim()===text)drafts.delete(id+note);
+    if(!note&&!result?.ok)throw Error("Envio sem confirmação.");
+    if(pendingText!==attempt)return;
     if(chat===id&&noteMode===note){
-      if($("reply").value.trim()===text)$("reply").value="";
       if(note){info.notes=result.notes;showNotes();}
       else{lastList=0;void readChat(id).catch(report);void syncList(status);}
     }
-  }catch(e){report(e);}finally{sending=false;$("sendReply").disabled=false;}
+  }catch(e){
+    if(pendingText!==attempt)return;
+    if(!drafts.get(key)){
+      drafts.set(key,raw);
+      if(chat===id&&noteMode===note)field.value=raw;
+    }else missed.set(key,raw);
+    notice(e.message+(note?" Confira a nota.":" Confira a conversa antes de repetir."));
+  }finally{
+    if(pendingText===attempt)pendingText=null;
+    sending=false;$("sendReply").disabled=false;delivery();
+  }
 };
 function panel(title){
   $("actionTitle").textContent=title;slot.replaceChildren();$("actionError").textContent="";
