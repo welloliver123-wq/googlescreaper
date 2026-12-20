@@ -267,7 +267,7 @@ const {randomUUID}=require("node:crypto");
   await assert.rejects(channel("exchange",{key:cloudGrant.code}),{code:"42501"});
   assert.equal(await channel("cloud_active",{user:buyer}),true);
   assert.equal(await channel("cloud_active",{user:invited}),false);
-  assert.equal(await channel("receipt",{...receipt,key:hosted.key,ref:randomUUID()}),true);
+  await assert.rejects(channel("receipt",{...receipt,key:hosted.key,ref:randomUUID()}),{code:"42501"});
   await as(worker);
   await assert.rejects(channel("check",{key:hosted.key}),{code:"42501"});
   await as(invited);

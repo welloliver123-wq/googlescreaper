@@ -27,7 +27,7 @@ const norm=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
 const wizard=$("wizard");
 let refreshing=false,online=false,status={},campaigns=[],timer,lastList=0;
 let initialList=/^#(lista|selecao)=([0-9a-f-]{36})$/.exec(location.hash);
-const {api,cloud,login}=window.connectBook(page,()=>status.number);
+const {api,cloud,login,hosted}=window.connectBook(page,()=>status.number);
 $("pageTitle").textContent=titles[page][0];$("intro").textContent=titles[page][1];document.title=titles[page][0]+" · Listas de empresas";
 function notice(text,ok=false){
   if(wizard.open){$("problem").hidden=!text;$("problem").textContent=text;return;}
@@ -45,10 +45,11 @@ function button(text,fn,cls="secondary"){
 }
 function connection(s){
   status=s;const ready=s.status==="ready",waiting=["starting","syncing","qr"].includes(s.status);
-  const label=ready?"WhatsApp +"+s.number:states[s.status]||"Conector indisponível";
+  const reasons={finished:"Disparos finalizados. Número desconectado.",idle:"Sessão encerrada por inatividade.",expired:"Sessão expirada. Conecte novamente."};
+  const label=s.ending?"Desconectando…":ready?"WhatsApp +"+s.number:states[s.status]||"Conector indisponível";
   $("state").textContent=label;$("state").classList.toggle("connected",ready);
   $("sender").textContent=label;
-  $("connect").hidden=ready||waiting;
+  $("connect").hidden=ready||waiting||s.ending===true;
   $("disconnect").hidden=!waiting&&!ready;
   $("disconnect").textContent=ready?"Desconectar":"Cancelar conexão";
   $("inbox").hidden=!ready;
@@ -56,20 +57,23 @@ function connection(s){
   $("qr").hidden=!s.qr;
   if(s.qr&&$("qr").src!==s.qr)$("qr").src=s.qr;
   else if(!s.qr)$("qr").removeAttribute("src");
-  $("qrStatus").textContent=label;
-  $("qrHelp").textContent=ready?"Seu número está vinculado a esta conta.":"O QR Code é pessoal. Não compartilhe a imagem.";
+  const end=s.temporary&&s.status==="offline"&&!s.ending?reasons[s.reason]:"";
+  $("qrStatus").textContent=end||label;
+  const message=s.warning?"Confira no celular se o dispositivo foi desvinculado.":end||"";
+  $("sessionInfo").textContent=message;$("sessionInfo").hidden=!message;
+  $("qrHelp").textContent=s.asleep?"Clique em Gerar QR Code para iniciar o servidor de teste.":ready?(s.temporary?"A sessão termina ao concluir os disparos.":"Seu número está vinculado a esta conta."):"O QR Code é pessoal. Não compartilhe a imagem.";
 }
 let retryAt=0,retryDelay=5000;
-async function refresh(force=false){
+async function refresh(force=false,interactive=false){
   if(refreshing||(!force&&document.hidden))return;
   refreshing=true;
   try{
-    const s=await api("status",{qr:page==="conexao"});
+    const s=await api("status",{qr:page==="conexao"},interactive);
     connection(s);online=true;
     $("offline").hidden=true;$(page).hidden=false;
     $("new").hidden=page!=="disparo";
     if(page==="disparo"&&(force||Date.now()-lastList>8000)){
-      campaigns=await api("list");lastList=Date.now();renderList();
+      campaigns=await api("list",{},interactive);lastList=Date.now();renderList();
     }
     if(page==="disparo"&&initialList){
       const [,kind,key]=initialList;initialList=null;history.replaceState(null,"",location.pathname);
@@ -88,11 +92,11 @@ async function refresh(force=false){
   }catch(e){
     online=false;connection({number:status.number});$("offline").hidden=false;
     retryAt=Date.now()+retryDelay;retryDelay=Math.min(30000,2*retryDelay);
-    $("offlineInfo").textContent=e.message+" Vamos tentar reconectar automaticamente.";
+    $("offlineInfo").textContent=e.message+(hosted?"":" Vamos tentar reconectar automaticamente.");
     $(page).hidden=true;$("new").hidden=true;
   }finally{refreshing=false;}
 }
-$("retry").onclick=act(()=>refresh(true));
+$("retry").onclick=act(()=>refresh(true,true));
 $("connect").onclick=act(async()=>connection(await api("connect")));
 $("disconnect").onclick=act(async()=>{
   if(confirm("Encerrar a conexão e pausar as campanhas deste número?"))connection(await api("disconnect"));
@@ -368,8 +372,8 @@ $("draft").onclick=()=>save(false);$("activate").onclick=()=>save(true);
   try{
     const profile=await cloud("session=profile");
     window.showAdminLink(profile.admin);
-    await refresh(true);
+    await refresh(true,true);
     // Somente a leitura de estado é repetida. Nunca repetir envios.
-    setInterval(()=>{if(online||Date.now()>=retryAt)refresh();},page==="conexao"?3500:6000);
+    setInterval(()=>{if(online||!hosted&&Date.now()>=retryAt)refresh();},page==="conexao"?3500:6000);
   }catch(e){report(e);}
 })();

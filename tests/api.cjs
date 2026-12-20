@@ -171,3 +171,26 @@ test("Código de conexão exige conta autenticada, POST e origem da plataforma",
   assert.deepEqual(result.body,{code:"teste"});
   assert.equal(result.headers["Cache-Control"],"private, no-store");
 });
+
+test("Somente usuário autorizado pode pedir partida e o navegador não escolhe a máquina",async t=>{
+  settings();
+  const target=require("../cloud/target.json"),old=target.origin;
+  t.after(()=>target.origin=old);
+  const req={method:"POST",query:{channel:"wake"},headers:{cookie:"__Host-maps=demo"},body:{instanceId:"outra"}};
+  const aws=t.mock.method(require("../cloud/wake.cjs"),"wake",async(...args)=>{assert.equal(args.length,0);return {starting:true};});
+  target.origin="";
+  assert.equal((await request(req)).code,404);
+  target.origin="https://canal.example.org";
+  assert.equal((await request({...req,headers:{}})).code,401);
+  assert.equal((await request({...req,headers:{...req.headers,origin:"https://outra.example.org"}})).code,403);
+  assert.equal((await request({...req,method:"GET"})).code,405);
+  let enabled=false;
+  t.mock.method(global,"fetch",async(url,opts)=>{
+    assert.equal(url,"https://example.supabase.co/rest/v1/rpc/maps_jobs");
+    assert.deepEqual(JSON.parse(opts.body),{action:"profile"});
+    return enabled?Response.json({admin:false}):Response.json({},{status:403});
+  });
+  assert.equal((await request(req)).code,403);assert.equal(aws.mock.callCount(),0);
+  enabled=true;
+  assert.equal((await request(req)).code,202);assert.equal(aws.mock.callCount(),1);
+});

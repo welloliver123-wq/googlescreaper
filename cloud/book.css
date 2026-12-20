@@ -12,3 +12,5 @@
 .bookDialog form button{border:1px solid #e1e6ef;border-radius:10px;padding:10px 16px;font:inherit;font-weight:600;background:#fff;color:#435471;cursor:pointer}
 .bookDialog form button[type=submit]{background:#155dc9;color:white;border-color:#155dc9}
 .bookDialog form button:disabled{opacity:.55;cursor:wait}
+
+.wakeNotice{position:fixed;z-index:9999;left:50%;bottom:24px;transform:translateX(-50%);background:#142a49;color:#fff;padding:14px 19px;max-width:92vw;border-radius:14px;box-shadow:0 8px 26px #18355429;font:600 14px/1.5 "Segoe UI",system-ui,sans-serif}

@@ -27,13 +27,13 @@ if(!policy.includes(" "+(target||"http://127.0.0.1:8794")+" ")||(target&&policy.
 if(target){
   if(!/^https:\/\/[a-z0-9.-]+\.[a-z0-9-]+$/.test(target)||new URL(target).origin!==target)throw Error("Origem inválida.");
   const script=fs.readFileSync("cloud/book.js","utf8").replace("http://127.0.0.1:8794",target)
-    .replace("Abra o atalho “Abrir WhatsApp da plataforma.cmd” neste Windows e permita o acesso à rede local no navegador.","O servidor do WhatsApp não respondeu.");
+    .replace("Abra o atalho “Abrir WhatsApp da plataforma.cmd” neste Windows e permita o acesso à rede local no navegador.","O servidor do WhatsApp não respondeu. Confira o histórico antes de tentar enviar de novo.");
   const page=fs.readFileSync("cloud/channel.html","utf8")
     .replace("Conector local indisponível","Conector da nuvem indisponível")
     .replace("Teste local neste Windows","WhatsApp na nuvem")
     .replace("A sessão, os contatos das campanhas e os arquivos ficam neste computador. Use apenas um perfil de Windows de confiança.",
-      "A plataforma usa um perfil de WhatsApp Web por conta. O servidor mantém a sessão e os dados das campanhas. Use Desconectar para desvincular o aparelho.")
-    .replace("Mantenha este Windows ligado e o conector em execução.","O servidor mantém o WhatsApp conectado. Após 23 horas sem renovar o acesso, as campanhas pausam.")
+      "A conexão é temporária e termina após a última campanha ativa. Sem campanha ativa, o número é desconectado após 15 minutos. Escaneie um novo QR para voltar.")
+    .replace("Mantenha este Windows ligado e o conector em execução.","O número é desconectado ao concluir os disparos. Uma pausa de 15 minutos exige novo QR. Após 23 horas sem renovar o acesso, a campanha pausa.")
     .replace("conector deste computador","conector da nuvem");
   fs.writeFileSync("public/book.js",script);
   fs.writeFileSync("public/channel.html",page);

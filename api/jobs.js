@@ -34,6 +34,20 @@ async function handler(req,res) {
     cookieName+"="+value+"; Secure; HttpOnly; Path=/; SameSite=Strict; Max-Age="+ttl);
   let token = headers.cookie?.match(/(?:^|;\s*)__Host-maps=([a-zA-Z0-9._-]+)(?:;|$)/)?.[1];
   const rpc = body => send("/rest/v1/rpc/maps_jobs",body,token);
+  if (query.channel==="wake") {
+    if(!token)return fail(res,401,"Entre para continuar.");
+    if(method!=="POST")return fail(res,405,"Operação inválida.");
+    if(!require("../cloud/target.json").origin)return fail(res,404,"Piloto de nuvem desativado.");
+    const user=await rpc({action:"profile"});
+    if(!user.ok)return fail(res,[401,403].includes(user.status)?user.status:502,"Confira sua sessão.");
+    try{
+      return res.status(202).json(await require("../cloud/wake.cjs").wake());
+    }catch(e){
+      if(e.message==="budget")return fail(res,503,"O teste gratuito está indisponível. Confira o plano e os créditos.");
+      if(e.message==="machine"||e.message==="config")return fail(res,503,"Confira a configuração do servidor de teste.");
+      return fail(res,503,"O servidor não iniciou. Aguarde e tente novamente.");
+    }
+  }
   if (query.channel==="issue") {
     if (!token) return fail(res,401,"Entre para continuar.");
     if (method!=="POST") return fail(res,405,"Operação inválida.");

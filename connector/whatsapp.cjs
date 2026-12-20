@@ -1,7 +1,7 @@
 "use strict";
 const fs=require("node:fs");
 const path=require("node:path");
-const {Client,LocalAuth,MessageMedia}=require("whatsapp-web.js");
+const {Client,LocalAuth,NoAuth,MessageMedia}=require("whatsapp-web.js");
 const QR=require("qrcode");
 const {ensure}=require("./queue.cjs");
 const direct=id=>typeof id==="string"&&/^\d+@(c\.us|lid)$/.test(id);
@@ -18,7 +18,8 @@ function profilePath(folder,user,localRoot=process.env.LOCALAPPDATA,platform=pro
   return short;
 }
 class Channel{
-  constructor(folder,queue){
+  constructor(folder,queue,{temporary=false}={}){
+    this.temporary=temporary;this.warning=false;
     this.folder=folder;this.queue=queue;this.status="offline";this.epoch=0;
     this.clearSession();
   }
@@ -26,10 +27,10 @@ class Channel{
     this.changes=0;
   }
   summary(showQR=false){
-    return {status:this.status,number:this.number||"",changes:this.changes,qr:showQR&&this.status==="qr"?this.qr:undefined};
+    return {status:this.status,temporary:this.temporary,warning:this.warning,number:this.number||"",changes:this.changes,qr:showQR&&this.status==="qr"?this.qr:undefined};
   }
   remember(active){
-    if(!this.folder)return;
+    if(this.temporary||!this.folder)return;
     const marker=path.join(this.folder,"linked");
     try{
       if(active)fs.writeFileSync(marker,"1");
@@ -37,7 +38,7 @@ class Channel{
     }catch{console.warn("Não foi possível atualizar o indicador de conexão.");}
   }
   restore(previouslyActive=false){
-    if(!this.folder||(!previouslyActive&&!fs.existsSync(path.join(this.folder,"linked"))))return;
+    if(this.temporary||!this.folder||(!previouslyActive&&!fs.existsSync(path.join(this.folder,"linked"))))return;
     if(!fs.existsSync(path.join(this.folder,"session","Default","IndexedDB")))return;
     try{this.start();}catch{this.status="error";this.queue.pauseAll();}
   }
@@ -52,7 +53,7 @@ class Channel{
     this.clearSession();
     this.number=null;
     const client=this.client=new Client({
-      authStrategy:new LocalAuth({dataPath:this.folder}),webVersionCache:{type:"none"},
+      authStrategy:this.temporary?new NoAuth():new LocalAuth({dataPath:this.folder}),webVersionCache:{type:"none"},
       puppeteer:{executablePath,headless:true,pipe:true,timeout:65000},qrMaxRetries:6,authTimeoutMs:75000,
       deviceName:"Listas de empresas",browserName:"Chrome"
     });
@@ -76,6 +77,7 @@ class Channel{
       this.number=client.info?.wid?.user||"";
       update(this.number?"ready":"error");
       this.remember(!!this.number);
+      if(this.number)this.warning=false;
       if(this.number)console.info(new Date().toISOString(),"WhatsApp conectado.");
     });
     client.on("auth_failure",()=>this.failed(client,"autenticação"));
@@ -85,7 +87,7 @@ class Channel{
       this.failed(client,reason==="Max qrcode retries reached"?"QR expirado":"desconexão");
     });
     client.on("message",async msg=>{
-      if(!direct(msg.from)||! /^(sair|pare|parar|stop|cancelar|remover|descadastrar)[.! ]*$/i.test(msg.body?.trim()))return;
+      if(this.client!==client||!direct(msg.from)||! /^(sair|pare|parar|stop|cancelar|remover|descadastrar)[.! ]*$/i.test(msg.body?.trim()))return;
       try{
         const phone=await contactPhone(client,msg.from);
         if(!phone)throw Error();
@@ -118,6 +120,7 @@ class Channel{
     if(this.client!==client)return;
     this.clearSession();
     console.error(new Date().toISOString(),"Conexão interrompida durante",stage);
+    if(this.temporary&&this.number)this.warning=true;
     this.status="error";this.qr=null;this.client=null;this.number=null;
     this.queue.pauseAll();client.destroy().catch(()=>{});
   }
@@ -132,13 +135,21 @@ class Channel{
     this.remember(false);
     this.clearSession();
     const client=this.client;
-    const ready=this.status==="ready";
+    const ready=this.status==="ready"||this.temporary&&this.status==="syncing";
     this.queue.pauseAll();
     this.client=null;this.qr=null;this.number=null;this.status="offline";this.epoch++;
     if(client){
       if(ready){
-        try{await client.logout();}
-        catch{await client.destroy().catch(()=>{});ensure(false,"Confira no celular e remova este aparelho em Dispositivos conectados.");}
+        let timer;
+        try{
+          await Promise.race([client.logout(),new Promise((_,reject)=>{
+            timer=setTimeout(()=>reject(Error("logout")),12000);
+          })]);
+        }catch{
+          this.warning=true;
+          await client.destroy().catch(()=>{});
+          ensure(false,"Confira no celular e remova este aparelho em Dispositivos conectados.");
+        }finally{clearTimeout(timer);}
       }else await client.destroy().catch(()=>{});
     }
     return this.summary();

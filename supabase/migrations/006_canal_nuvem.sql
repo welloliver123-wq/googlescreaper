@@ -64,6 +64,7 @@ begin
     delete from maps_private.channel_keys where digest=digest_value;
     return 'true'::jsonb;
   elsif action='receipt' then
+    if hosted then raise insufficient_privilege; end if;
     dest_phone:=params->>'phone';
     title:=left(trim(coalesce(nullif(params->>'name',''),dest_phone)),180);
     dest:=nullif(params->>'stage','');

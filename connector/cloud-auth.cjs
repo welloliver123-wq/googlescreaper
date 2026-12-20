@@ -26,7 +26,7 @@ function cloudAuth(env,request=fetch){
     session=result;expires=Date.now()+(result.expires_in-60)*1000;
   }
   return async(action,params)=>{
-    if(!["exchange","cloud_active","check","revoke","receipt"].includes(action))throw Error("Ação inválida.");
+    if(!["exchange","cloud_active","check","revoke"].includes(action))throw Error("Ação inválida.");
     if(Date.now()>=expires){
       login??=authenticate().finally(()=>{login=null;});
       await login;

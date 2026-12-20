@@ -23,9 +23,9 @@ test("O login técnico é compartilhado entre requisições e não permite consu
   });
   await Promise.all(Array.from({length:5},()=>api("check",{key:secret()})));
   assert.equal(logins,1);assert.equal(calls,5);
-  await assert.rejects(api("claim",{}));assert.equal(calls,5);
+  await assert.rejects(api("claim",{}));await assert.rejects(api("receipt",{}));assert.equal(calls,5);
 });
-async function harness(t){
+async function harness(t,onIdle=null){
   const base=fs.mkdtempSync(path.join(os.tmpdir(),"wa-demo-"));
   const users=Array.from({length:6},randomUUID.bind(null,{}));
   const grants=new Map(),keys=new Map(),active=new Set(users),browsers=new Map();
@@ -33,11 +33,11 @@ async function harness(t){
   function createChannel(folder,queue){
     const user=path.basename(path.dirname(folder));
     assert.ok(users.includes(user));
-    const wa=new Channel(folder,queue);
+    const wa=new Channel(folder,queue,{temporary:true});
     browsers.set(user,wa);
     wa.start=function(){
       if(this.client)return this.summary(true);
-      this.client={destroy:async()=>{},logout:async()=>{}};
+      this.client={destroy:async()=>{},logout:async()=>{this.logouts=(this.logouts||0)+1;}};
       this.qr="QR fictício "+user;
       this.status="qr";
       if(fs.existsSync(path.join(folder,"linked")))this.scan();
@@ -61,7 +61,7 @@ async function harness(t){
     return forbidden();
   };
   async function boot(){
-    app=hosted({base,site,endpoint,remote,createChannel,now:()=>now});
+    app=hosted({base,onIdle,site,endpoint,remote,createChannel,now:()=>now});
     await new Promise((resolve,reject)=>app.server.on("error",reject).listen(0,"127.0.0.1",resolve));
     await app.audit();
   }
@@ -127,10 +127,13 @@ test("Cinco perfis com QR, listas e campanhas separadas, limite e reinício",asy
   const campaign=(await call(0,"list")).data[0].id;
   assert.equal((await call(1,"get",{id:campaign})).code,422);
   await restart();
-  assert.equal([...browsers.values()].filter(b=>b.status==="ready").length,5);
+  assert.equal([...browsers.values()].filter(b=>b.status==="ready").length,0);
   assert.equal((await call(0,"status")).code,401);
   for(let i=0;i<5;i++){
     grants[i]=await pair(users[i]);
+    assert.equal((await call(i,"status")).data.status,"offline");
+    assert.equal((await call(i,"connect")).data.status,"qr");
+    browsers.get(users[i]).scan();
     assert.deepEqual((await call(i,"lists")).data.map(l=>l.title),["Lista "+i]);
     assert.deepEqual((await call(i,"contacts",{id:ids[i]})).data.people.map(c=>c.name),["Lead "+i]);
     assert.equal((await call(i,"history")).data.count,0);
@@ -163,9 +166,81 @@ test("Sem navegador ativo a sessão persiste, a fila respeita o prazo e não env
   await advance(24*3600000);
   assert.deepEqual(sent,[0]);
   const next=await pair(users[0]);
-  assert.equal((await request({op:"status"},next.token)).data.status,"ready");
+  assert.equal((await request({op:"status"},next.token)).data.status,"offline");
   assert.equal((await request({op:"list"},next.token)).data[0].status,"paused");
   assert.equal((await request({op:"history"},next.token)).data.totals.sent,1);
   const other=await pair(users[1]);
   assert.equal((await request({op:"history"},other.token)).data.count,0);
+});
+
+function campaign(i,n=1){
+  const sender="550000"+i;
+  return {op:"activate",sender,data:{sender,title:"Campanha "+i,consent:true,delay:60,batch:10,messages:["Teste"],
+    people:Array.from({length:n},(_,j)=>({name:"Teste",company:"Demo",phone:"55119000000"+i+j}))}};
+}
+async function link(h,i=0){
+  const g=await h.pair(h.users[i]);
+  const call=body=>h.request(body,g.token);
+  assert.equal((await call({op:"connect"})).data.status,"qr");
+  const wa=h.browsers.get(h.users[i]);wa.scan();
+  wa.send=async()=>"sent";
+  return {wa,call};
+}
+test("Cinco campanhas isoladas encerram o respectivo WhatsApp e liberam as vagas",async t=>{
+  const h=await harness(t),clients=await Promise.all([0,1,2,3,4].map(i=>link(h,i)));
+  for(const [i,c] of clients.entries())assert.equal((await c.call(campaign(i,i===4?2:1))).code,200);
+  await h.advance(1000);
+  for(const [i,c] of clients.entries()){
+    const result=await c.call({op:"status"});
+    assert.equal(result.data.status,i===4?"ready":"offline");
+    assert.equal(c.wa.logouts||0,i===4?0:1);
+    assert.equal((await c.call({op:"history"})).data.totals.sent,1);
+  }
+  const last=await link(h,5);
+  await h.advance(61000);
+  assert.equal(clients[4].wa.logouts,1);
+  assert.equal((await clients[4].call({op:"history"})).data.totals.sent,2);
+  assert.equal(last.wa.status,"ready");
+  assert.equal((await clients[0].call({op:"connect"})).data.status,"qr");
+});
+test("Encerramento aguarda a última campanha, respeita lote, retomada e cancelamento",async t=>{
+  const h=await harness(t),{wa,call}=await link(h);
+  await call(campaign(0));
+  const b=campaign(0,2);b.data.batch=1;
+  const id=(await call(b)).data.id;
+  await h.advance(1000);assert.equal(wa.status,"ready");
+  await h.advance(61000);assert.equal(wa.status,"ready");
+  assert.equal((await call({op:"get",id})).data.status,"batch");
+  assert.equal((await call({op:"resume",sender:wa.number,id})).code,200);
+  await call({op:"cancel",id});assert.equal(wa.logouts,1);
+});
+test("Uma falha de logout avisa o usuário e nunca restaura a sessão",async t=>{
+  const h=await harness(t),{wa,call}=await link(h);
+  wa.client.logout=async()=>{throw Error("sem conexão");};
+  await call(campaign(0));await h.advance(1000);
+  const s=(await call({op:"status"})).data;
+  assert.equal(s.warning,true);assert.equal(s.status,"offline");
+  assert.equal((await call({op:"connect"})).data.status,"qr");
+});
+test("Ociosidade fecha sessões abandonadas e solicita uma única parada, mesmo com a aba consultando",async t=>{
+  let stops=0;
+  const h=await harness(t,()=>{stops++}),{wa}=await link(h);
+  await h.advance(10);
+  await h.advance(14*60000);assert.equal(stops,0);assert.equal(wa.status,"ready");
+  await h.advance(60000);assert.equal(wa.status,"offline");assert.equal(wa.logouts,1);
+  const g=await h.pair(h.users[0]);
+  await h.request({op:"status"},g.token);await h.request({op:"list"},g.token);
+  await h.advance(9*60000);assert.equal(stops,0);
+  await h.advance(60000);await h.advance(60000);assert.equal(stops,1);
+});
+test("QR abandonado expira e uma campanha agendada impede a parada",async t=>{
+  let stops=0;
+  const h=await harness(t,()=>{stops++}),g=await h.pair(h.users[1]);
+  await h.request({op:"connect"},g.token);
+  const {call,wa}=await link(h),c=campaign(0);
+  c.data.start=Date.now()+3600000;
+  await call(c);await h.advance(4*60000);assert.equal(h.browsers.get(h.users[1]).status,"offline");
+  await h.advance(25*60000);assert.equal(wa.status,"ready");assert.equal(stops,0);
+  await h.advance(32*60000);assert.equal(wa.logouts,1);assert.equal(stops,0);
+  await h.advance(10*60000);assert.equal(stops,1);
 });

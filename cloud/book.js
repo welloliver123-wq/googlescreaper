@@ -1,6 +1,29 @@
 "use strict";
 window.connectBook=(page,getSender=()=>undefined)=>{
   let token="",expires=0,renewing,profileId="";
+  const origin="http://127.0.0.1:8794",hosted=origin.startsWith("https:");
+  let warming;
+  async function awake(){
+    try{
+      const r=await fetch(origin+"/healthz",{credentials:"omit",redirect:"error",cache:"no-store",signal:AbortSignal.timeout(2500)});
+      return r.ok&&(await r.json()).ok===true;
+    }catch{return false;}
+  }
+  async function wake(){
+    const notice=document.createElement("div");
+    notice.className="wakeNotice";notice.setAttribute("role","status");
+    notice.textContent="Iniciando o servidor de teste. Aguarde um instante…";
+    document.body.append(notice);
+    try{
+      await cloud("channel=wake",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"});
+      const limit=Date.now()+120000;
+      do{
+        await new Promise(resolve=>setTimeout(resolve,3000));
+        if(await awake())return;
+      }while(Date.now()<limit);
+      throw Error("O servidor está demorando para iniciar. Tente novamente.");
+    }finally{notice.remove();}
+  }
   const login=()=>{
     const route=page==="map"?"painel":page;
     const hash=page==="disparo"&&/^#(?:lista|selecao)=[0-9a-f-]{36}$/.test(location.hash)?location.hash:"";
@@ -16,10 +39,11 @@ window.connectBook=(page,getSender=()=>undefined)=>{
   async function call(op,payload){
     let r;
     try{
-      r=await fetch("http://127.0.0.1:8794/channel",{method:"POST",cache:"no-store",credentials:"omit",redirect:"error",
+      r=await fetch(origin+"/channel",{method:"POST",cache:"no-store",credentials:"omit",redirect:"error",
         headers:{"Content-Type":"application/json","X-Channel":op==="pair"?"":token},
         body:JSON.stringify({op,...payload}),signal:AbortSignal.timeout(35000)});
     }catch{
+      token="";expires=0;
       throw Error("Abra o atalho “Abrir WhatsApp da plataforma.cmd” neste Windows e permita o acesso à rede local no navegador.");
     }
     if(r.status===401){token="";expires=0;}
@@ -35,16 +59,25 @@ window.connectBook=(page,getSender=()=>undefined)=>{
     }
     profileId=grant.profile;token=grant.token;expires=Date.now()+70000;
   }
-  async function api(op,data={}){
+  async function api(op,data={},interactive=true){
     const sender=getSender();
+    if(hosted&&(!token||Date.now()>expires)){
+      if(warming)await warming;
+      else if(!await awake()){
+        if(page==="conexao"&&op==="status")return {status:"offline",temporary:true,asleep:true};
+        if(!interactive)throw Error("Servidor em repouso. Clique para reabrir.");
+        warming??=wake().finally(()=>warming=null);
+        await warming;
+      }
+    }
     if(!token||Date.now()>expires){
       renewing??=pair().finally(()=>renewing=null);
       await renewing;
     }
-    return call(op,{sender,...data});
+    return call(op,{sender,...data,interactive});
   }
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)expires=0;});
-  return {api,cloud,login};
+  return {api,cloud,login,hosted};
 };
 window.saveToBook=async(api,people,title,done,initial=null)=>{
   const dialog=document.createElement("dialog");

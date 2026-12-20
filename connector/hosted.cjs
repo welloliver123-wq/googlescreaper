@@ -15,13 +15,14 @@ function origin(value){
   if(url.protocol!=="https:"||url.origin!==value||url.port||!url.hostname.includes("."))throw Error("Use uma origem HTTPS sem caminho.");
   return url;
 }
-function hosted({base,site,endpoint,remote,createChannel=(folder,q)=>new Channel(folder,q),now=Date.now}){
+function hosted({base,site,endpoint,remote,createChannel=(folder,q)=>new Channel(folder,q,{temporary:true}),now=Date.now,onIdle=null}){
   if(!base||!path.isAbsolute(base)||!fs.statSync(base).isDirectory())throw Error("Use um diretório persistente absoluto.");
   const host=origin(endpoint).host;
   origin(site);
   if(site===endpoint)throw Error("O conector precisa de uma origem exclusiva.");
   const accounts=new Map(),sessions=new Map(),rates=new Map();
-  let closing=false,checking=false,requests=0;
+  let closing=false,checking=false,requests=0,lastUse=now(),stopping=false;
+  const idleMs=10*60000,sessionGrace=15*60000;
   function load(user){
     if(!uuid.test(user))throw error(403);
     if(accounts.has(user))return accounts.get(user);
@@ -30,20 +31,41 @@ function hosted({base,site,endpoint,remote,createChannel=(folder,q)=>new Channel
     if(fs.lstatSync(dir).isSymbolicLink())throw error(403);
     const queue=new Queue(path.join(dir,"campaigns.sqlite"));
     const wa=createChannel(path.join(dir,"profile"),queue);
-    const a={user,dir,queue,wa,profile:random(),key:null,since:0,until:0,enabled:true};
+    const a={user,dir,queue,wa,profile:random(),key:null,since:0,until:0,enabled:true,ending:null,used:false,current:new Set(),deadline:0,reason:null};
     accounts.set(user,a);
     return a;
   }
-  function linked(a){return fs.existsSync(path.join(a.dir,"profile","linked"));}
-  function running(a){return !!a.wa.client||["starting","syncing","qr","ready"].includes(a.wa.status);}
+  function running(a){return !!a.ending||!!a.wa.client||["starting","syncing","qr","ready"].includes(a.wa.status);}
   function space(a){return running(a)||[...accounts.values()].filter(running).length<maxActive;}
-  function resume(a){
-    if(!closing&&a.enabled&&!running(a)&&space(a)&&linked(a))a.wa.restore();
+  const active=a=>[...a.queue.records.values()].some(c=>c.status==="running");
+  async function finish(a,reason){
+    if(a.ending)return a.ending;
+    a.used=false;a.reason=reason;a.deadline=0;a.connected=false;
+    a.ending=(async()=>{
+      try{await a.wa.disconnect();}
+      catch{a.wa.warning=true;}
+    })().finally(()=>{a.ending=null;lastUse=now();});
+    return a.ending;
+  }
+  async function settle(a){
+    if(a.ending||a.queue.busy||a.activating||!running(a))return;
+    if(active(a)){a.used=true;a.deadline=0;return;}
+    if(a.used){
+      a.used=false;
+      if([...a.current].some(id=>["batch","paused"].includes(a.queue.records.get(id)?.status))){
+        a.deadline=now()+sessionGrace;
+      }else return finish(a,"finished");
+    }
+    if(a.current?.size&&[...a.current].every(id=>["done","cancelled"].includes(a.queue.records.get(id)?.status)))
+      return finish(a,"finished");
+    if(a.wa.status==="ready"&&!a.connected){a.connected=true;a.deadline=now()+sessionGrace;}
+    if(a.deadline&&now()>=a.deadline)await finish(a,"idle");
   }
   async function suspend(a){
     a.enabled=false;a.until=0;a.key=null;
     for(const [token,s] of sessions)if(s.account===a)sessions.delete(token);
-    await a.wa.suspend();
+    a.queue.pauseAll();
+    if(running(a))await finish(a,"disabled");
   }
   async function pair(code){
     if(typeof code!=="string"||code.length!==72||!uuid.test(code.slice(0,36))||!uuid.test(code.slice(36)))throw error(401);
@@ -52,7 +74,7 @@ function hosted({base,site,endpoint,remote,createChannel=(folder,q)=>new Channel
     const a=load(user),previous=a.key;
     a.key=key;a.since=now();a.enabled=true;a.until=0;a.lastPermission=a.since;
     if(previous)void remote("revoke",{key:previous}).catch(()=>{});
-    resume(a);
+
     const token=random();
     sessions.set(token,{account:a,expires:now()+95000});
     return {token,profile:a.profile};
@@ -84,49 +106,86 @@ function hosted({base,site,endpoint,remote,createChannel=(folder,q)=>new Channel
     const finalCheck=p.op==="activate";
     await authorize(a,(!finalCheck&&!read)||(p.qr===true&&a.wa.status==="qr"));
     if(closing||!a.enabled||session.expires<=now()||req.socket.destroyed)throw error(401);
-    if(p.op==="connect")ensure(space(a),"Os cinco números disponíveis já estão em uso. Fale com o administrador.");
-    // Ignorar IDs de conta enviados pelo navegador. O token seleciona a única fila e o único perfil acessíveis.
-    return operation(req,p,a,async action=>{
-      if(action!=="check")throw error(403);
-      await authorize(a,true);
-      if(!a.enabled||closing||req.socket.destroyed)throw error(401);
-      return true;
-    });
+    if(!["status","list","history"].includes(p.op)||p.interactive===true)lastUse=now();
+    const summary=()=>({...a.wa.summary(p.qr===true||p.op==="connect"),temporary:true,reason:a.reason,
+      ending:!!a.ending,idleUntil:a.deadline||null});
+    if(p.op==="status")return summary();
+    if(p.op==="connect"){
+      ensure(!a.ending,"Aguarde o encerramento da sessão anterior.");
+      ensure(space(a),"Os cinco números disponíveis já estão em uso. Fale com o administrador.");
+      if(!running(a)){
+        a.current.clear();a.used=false;a.connected=false;a.reason=null;a.deadline=now()+180000;
+        a.wa.start();
+      }
+      return summary();
+    }
+    if(p.op==="disconnect"){
+      a.queue.pauseAll();await finish(a,"manual");return summary();
+    }
+    const starts=["activate","resume"].includes(p.op);
+    if(starts){
+      ensure(!a.ending&&a.wa.status==="ready"&&a.wa.number===p.sender,"Confira o WhatsApp conectado.");
+      a.activating=(a.activating||0)+1;
+    }
+    try{
+      const result=await operation(req,p,a,async action=>{
+        if(action!=="check")throw error(403);
+        await authorize(a,true);
+        if(!a.enabled||closing||req.socket.destroyed||a.ending)throw error(401);
+        return true;
+      });
+      if(starts){
+        a.current.add(result.id||p.id);a.used=true;a.deadline=0;
+      }
+      return result;
+    }finally{
+      if(starts)a.activating--;
+      if(["pause","cancel"].includes(p.op))await settle(a);
+    }
   }
   async function audit(){
     if(checking||closing)return;
     checking=true;
     try{
-      for(const entry of fs.readdirSync(base,{withFileTypes:true})){
-        if(!entry.isDirectory()||!uuid.test(entry.name)||!fs.existsSync(path.join(base,entry.name,"profile","linked")))continue;
-        if(closing)return;
-        const a=load(entry.name),since=a.since;
-        if(!space(a))continue;
+      for(const a of accounts.values()){
+        if(!running(a)||!a.enabled||a.ending||closing)continue;
+        const since=a.since;
         try{
           const allowed=await remote("cloud_active",{user:a.user});
           if(closing||a.since!==since)continue;
-          if(allowed!==true){if(a.enabled)await suspend(a);continue;}
-          a.enabled=true;a.lastPermission=now();resume(a);
+          if(allowed!==true)await suspend(a);
+          else a.lastPermission=now();
         }catch{
-          if(a.enabled&&a.since===since&&(!a.lastPermission||now()-a.lastPermission>120000))await suspend(a);
+          if(a.enabled&&a.since===since&&now()-a.lastPermission>120000)await suspend(a);
         }
       }
     }finally{checking=false;}
   }
-  async function tick(){
-    for(const [t,s] of sessions)if(s.expires<=now())sessions.delete(t);
-    for(const [k,r] of rates)if(r.end<=now())rates.delete(k);
-    const tasks=[];
-    for(const a of accounts.values()){
-      const {wa,queue}=a;
-      if(!a.enabled||!a.key||now()-a.since>23*3600000){queue.pauseAll();continue;}
-      tasks.push(queue.tick({
+  async function runAccount(a){
+    const {wa,queue}=a;
+    if(!a.enabled||!a.key||now()-a.since>23*3600000){
+      queue.pauseAll();
+      if(running(a))await finish(a,"expired");
+      return;
+    }
+    if(!a.ending&&active(a)){
+      a.used=true;
+      await queue.tick({
         sender:()=>a.enabled&&wa.status==="ready"?wa.number:null,
         check:()=>authorize(a,true),
         send:(...args)=>wa.send(...args)
-      },now()).catch(()=>queue.pauseAll()));
+      },now()).catch(()=>queue.pauseAll());
     }
-    await Promise.all(tasks);
+    await settle(a);
+  }
+  async function tick(){
+    if(closing||stopping)return;
+    for(const [t,s] of sessions)if(s.expires<=now())sessions.delete(t);
+    for(const [k,r] of rates)if(r.end<=now())rates.delete(k);
+    await Promise.all([...accounts.values()].map(runAccount));
+    if(!onIdle||closing||stopping||requests||checking||now()-lastUse<idleMs)return;
+    if([...accounts.values()].some(a=>running(a)||a.queue.busy||active(a)))return;
+    stopping=true;await onIdle();
   }
   function rate(key,max){
     let r=rates.get(key);
@@ -141,8 +200,11 @@ function hosted({base,site,endpoint,remote,createChannel=(folder,q)=>new Channel
       res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"});
       res.end(JSON.stringify(body));
     };
-    if(req.url==="/healthz"&&req.method==="GET")return reply(closing?503:200,{ok:!closing});
-    if(closing||requests>=48)return reply(503,{});
+    if(req.url==="/healthz"&&req.method==="GET"){
+      if(req.headers.origin===site)res.setHeader("Access-Control-Allow-Origin",site);
+      return reply(closing||stopping?503:200,{ok:!closing&&!stopping});
+    }
+    if(closing||stopping||requests>=48)return reply(503,{});
     if(req.headers.host!==host||req.headers.origin!==site||req.url!=="/channel"||
       req.headers["x-forwarded-proto"]!=="https")return reply(403,{});
     res.setHeader("Access-Control-Allow-Origin",site);
@@ -171,12 +233,11 @@ function hosted({base,site,endpoint,remote,createChannel=(folder,q)=>new Channel
       try{p=JSON.parse(Buffer.concat(chunks).toString("utf8"));}catch{throw error(400);}
       if(!p||typeof p.op!=="string"||p.op.length>24)throw error(400);
       if(s&&p.op==="pair")throw error(400);
-      if(s&&["reply","sendAttachment"].includes(p.op))rate("out:"+s.account.user,60);
       reply(200,await dispatch(req,p,s));
     }catch(e){
       const status=e.safe?422:[401,403].includes(e.status)?401:[400,413,429].includes(e.status)?e.status:502;
       const message={400:"Pedido inválido.",401:"Renove sua sessão.",413:"Arquivo muito grande.",429:"Aguarde um instante."};
-      reply(status,{message:e.safe?e.message:message[status]||"Conector indisponível. Confira a conversa antes de repetir um envio."});
+      reply(status,{message:e.safe?e.message:message[status]||"Conector indisponível. Confira o histórico antes de repetir um envio."});
     }finally{requests--;}
   });
   async function close(){
@@ -194,22 +255,23 @@ if(require.main===module){
   process.umask(0o077);
   const remote=cloudAuth(process.env);
   for(const name of ["CHANNEL_EMAIL","CHANNEL_PASSWORD","SUPABASE_PUBLISHABLE_KEY","SUPABASE_URL"])delete process.env[name];
-  const app=hosted({remote,site:process.env.SITE_ORIGIN,endpoint:process.env.CHANNEL_ORIGIN,base:process.env.CHANNEL_DATA});
+  const app=hosted({remote,site:process.env.SITE_ORIGIN,endpoint:process.env.CHANNEL_ORIGIN,base:process.env.CHANNEL_DATA,
+    onIdle:process.env.CHANNEL_EC2_IDLE==="1"?()=>shutdown(75):null});
   const port=Number(process.env.PORT||8795);
   const audit=()=>app.audit().catch(()=>console.error("Verificação de contas indisponível."));
   const timers=[];
   app.server.listen(port,"127.0.0.1",()=>{
     console.info("Conector de nuvem ativo.");
-    void audit();timers.push(setInterval(audit,60000),setInterval(()=>app.tick().catch(shutdown),1500));
+    void audit();timers.push(setInterval(audit,60000),setInterval(()=>app.tick().catch(()=>shutdown(1)),1500));
   });
   let stopping=false;
-  async function shutdown(){
+  async function shutdown(code=0){
     if(stopping)return;
     stopping=true;
     timers.forEach(clearInterval);
     setTimeout(()=>process.exit(1),30000).unref();
     await app.close();
-    process.exit(0);
+    process.exit(code===75?75:code===1?1:0);
   }
   process.once("SIGTERM",shutdown);process.once("SIGINT",shutdown);
 }
