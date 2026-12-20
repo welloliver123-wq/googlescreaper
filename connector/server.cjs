@@ -71,40 +71,7 @@ async function dispatch(req,p){
   if(p.op==="pair")return pair(p.code);
   const s=sessions.get(req.headers["x-channel"]);
   if(!s||s.expires<Date.now())throw Object.assign(Error("unauthorized"),{status:401});
-  const a=s.account,{wa,queue}=a;
-  if(["chats","messages","chatInfo","snippets","note","finish","reopen","reply","open","avatar","picture","audio","sendAttachment"].includes(p.op)){
-    ensure(wa.status==="ready"&&wa.number&&wa.number===p.sender,"O número conectado mudou. Atualize a página.");
-  }
-  switch(p.op){
-    case "status":return wa.summary(p.qr===true);
-    case "connect":return wa.start();
-    case "disconnect":return wa.disconnect();
-    case "chats":return wa.chats();
-    case "open":return wa.open(p.phone);
-    case "avatar":return wa.avatar(p.id);
-    case "picture":return wa.picture(p.id,p.messageId);
-    case "audio":return wa.audio(p.id,p.messageId);
-    case "chatInfo":return wa.info(p.id);
-    case "note":case "finish":case "reopen":return queue.annotate(wa.number,p.id,p.op,p.text);
-    case "snippets":return queue.snippets(wa.number,p.text,p.remove);
-    case "messages":return wa.messages(p.id);
-    case "reply":
-      await remote("check",{key:a.key});
-      ensure(wa.number===p.sender,"O número conectado mudou. Atualize a página.");
-      return wa.reply(p.id,p.text);
-    case "sendAttachment":
-      return wa.sendAttachment(p.id,p.upload,p.text,async()=>{
-        await remote("check",{key:a.key});
-        ensure(wa.number===p.sender&&!req.socket.destroyed,"O envio foi interrompido. Confira a conexão.");
-      });
-    case "list":return queue.list();
-    case "get":return queue.get(p.id);
-    case "draft":case "activate":
-      if(p.op==="activate")await remote("check",{key:a.key});
-      return queue.save(p.data,p.op==="activate",wa.number);
-    case "pause":case "cancel":case "resume":return queue.control(p.id,p.op,wa.number);
-    default:ensure(false);
-  }
+  return require("./operations.cjs")(req,p,s.account,remote);
 }
 const server=http.createServer(async(req,res)=>{
   const reply=(status,data)=>{res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});res.end(JSON.stringify(data));};
@@ -142,8 +109,7 @@ setInterval(()=>{
     queue.tick({
       sender:()=>wa.status==="ready"?wa.number:null,
       check:()=>remote("check",{key:a.key}),
-      send:(...args)=>wa.send(...args),
-      receipt:data=>remote("receipt",{key:a.key,...data})
+      send:(...args)=>wa.send(...args)
     }).catch(()=>queue.pauseAll());
   }
 },1500);

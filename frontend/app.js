@@ -122,9 +122,8 @@
 
   const whatsapp = phone => window.contactLinks?.conversation(phone) || "";
   const contactURL = (url,phone) => window.contactLinks?.whatsappURL(url,phone) || safeURL(url);
-  const internal = url => url && new URL(url).pathname === "/conversas" &&
-    new URL(url).origin === (cloud ? location.origin : "https://googlescreaper.vercel.app");
-  const target = url => internal(url) ? "" : 'target="_blank" rel="noopener noreferrer"';
+  const internal = url => url && new URL(url).hostname === "wa.me";
+  const target = () => 'target="_blank" rel="noopener noreferrer"';
 
   // Great-circle distance in meters.
   function distance(lat1, lon1, lat2, lon2) {
@@ -539,7 +538,7 @@
     return rows;
   }
 
-  if(cloud)cloud.bindCRM(state,toast);
+  if(cloud)cloud.bindLists(state,toast);
   function renderResults() {
     const rows = (state.visible = visibleRows());
     $("#export-count").textContent = `${rows.length} de ${state.rows.length}`;
@@ -555,9 +554,9 @@
         ${r.phone ? `<div class="place-line phone">${esc(r.phone)}</div>` : ""}
         ${mails.length ? `<div class="place-line mail">${mails.map((m) => `<a href="mailto:${esc(m)}">${esc(m)}</a>`).join(", ")}</div>` : ""}
         <div class="place-actions">
-          ${cloud ? `<button class="act" type="button" data-crm="${i}">+ CRM</button>` : ""}
-          ${r.website ? `<a class="act" href="${esc(r.website)}" ${target(r.website)}>${ICON.web}${internal(r.website)?"Conversar pelo site":"Site"}</a>` : ""}
-          ${wa ? `<a class="act wa" href="${esc(wa)}" title="Abrir em Conversas">${ICON.wa}Conversar</a>` : r.phone ? `<a class="act" href="tel:${esc(digits(r.phone))}">${ICON.phone}Ligar</a>` : ""}
+          ${cloud ? `<button class="act" type="button" data-book="${i}">+ Lista</button>` : ""}
+          ${r.website ? `<a class="act" href="${esc(r.website)}" ${target(r.website)}>${ICON.web}${internal(r.website)?"WhatsApp":"Site"}</a>` : ""}
+          ${wa ? `<a class="act wa" href="${esc(wa)}" title="Abrir no seu WhatsApp" target="_blank" rel="noopener noreferrer">${ICON.wa}WhatsApp</a>` : r.phone ? `<a class="act" href="tel:${esc(digits(r.phone))}">${ICON.phone}Ligar</a>` : ""}
           ${route ? `<a class="act" href="${esc(route)}" ${target(route)}>${ICON.dir}Rotas</a>` : ""}
           ${r.link ? `<a class="act" href="${esc(r.link)}" ${target(r.link)}>Ver no Maps</a>` : ""}
         </div>
@@ -636,12 +635,12 @@
     $("#results-table tbody").innerHTML = rows.length ? rows.map((r,i) => `<tr>
       <td>${r.link ? `<a href="${esc(r.link)}" ${target(r.link)}>${esc(r.title)}</a>` : esc(r.title)}</td>
       <td>${esc(r.category)}</td>
-      <td style="white-space:nowrap">${esc(r.phone)}${whatsapp(r.phone) ? ` <a href="${esc(whatsapp(r.phone))}" title="Abrir em Conversas" style="color:var(--green)">Conversar</a>` : ""}</td>
+      <td style="white-space:nowrap">${esc(r.phone)}${whatsapp(r.phone) ? ` <a href="${esc(whatsapp(r.phone))}" title="Abrir no seu WhatsApp" target="_blank" rel="noopener noreferrer" style="color:var(--green)">WhatsApp</a>` : ""}</td>
       <td>${emailsOf(r).map((m) => `<a href="mailto:${esc(m)}">${esc(m)}</a>`).join("<br>")}</td>
-      <td>${r.website ? `<a href="${esc(r.website)}" ${target(r.website)}>${internal(r.website)?"Conversar pelo site":esc(r.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "").slice(0, 36))}</a>` : ""}</td>
+      <td>${r.website ? `<a href="${esc(r.website)}" ${target(r.website)}>${internal(r.website)?"WhatsApp":esc(r.website.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "").slice(0, 36))}</a>` : ""}</td>
       <td class="num">${+r.review_rating ? (+r.review_rating).toFixed(1).replace(".", ",") : "—"}</td>
       <td class="num">${r.review_count ? fmt(r.review_count) : "—"}</td>
-      <td>${esc(r.address)} ${cloud ? `<button type="button" class="pill-btn" data-crm="${i}">+ CRM</button>` : ""}</td>
+      <td>${esc(r.address)} ${cloud ? `<button type="button" class="pill-btn" data-book="${i}">+ Lista</button>` : ""}</td>
     </tr>`).join("") : `<tr><td colspan="8" class="empty">Nenhuma empresa com esses filtros.</td></tr>`;
   }
 

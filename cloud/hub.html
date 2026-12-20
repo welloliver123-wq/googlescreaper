@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Listas de empresas</title>
+<link rel="icon" href="/app/img/favicon.png">
+<link rel="stylesheet" href="/admin.css">
+<link rel="stylesheet" href="/book.css">
+<link rel="stylesheet" href="/hub.css">
+<script src="/book.js" defer></script>
+<script src="/hub.js" defer></script>
+</head>
+<body>
+<button id="logout" hidden>Sair</button>
+<main class="wrap">
+  <div class="heading">
+    <div><h1 id="title"></h1><p id="intro"></p></div>
+    <div class="tools" id="tools"></div>
+  </div>
+  <div id="banner" role="status" hidden></div>
+  <div id="loading" role="status">Carregando…</div>
+  <section id="lists" hidden>
+    <div class="collection">
+      <aside class="box folders">
+        <div class="bar"><h2>Listas</h2><span id="numLists"></span></div>
+        <input id="searchList" type="search" placeholder="Buscar lista" aria-label="Buscar lista">
+        <div id="folders"></div>
+        <button class="subtle" id="archiveTab">Ver arquivadas</button>
+      </aside>
+      <article class="box" id="selectedList">
+        <div id="none" class="blank" hidden></div>
+        <div id="contactView" hidden>
+          <div class="bar headList"><div><h2 id="listName"></h2><p id="description"></p></div>
+            <button class="primary" id="campaign">Criar campanha →</button></div>
+          <div class="bar actions" id="contactActions"></div>
+          <div class="bar filterList"><input type="search" id="find" placeholder="Buscar nome, telefone ou categoria" aria-label="Buscar contato">
+            <select id="eligibility" aria-label="Filtrar contatos"><option value="">Todos os contatos</option><option value="ok">Com telefone</option><option value="blocked">Descadastrados</option><option value="missing">Sem telefone válido</option></select></div>
+          <div id="selection" hidden class="bar"></div>
+          <div id="contactRows"></div>
+          <div class="bar pager" id="contactPages"></div>
+        </div>
+      </article>
+    </div>
+    <p class="footnote">Os contatos ficam no conector da sua conta. Uma lista pode ter até 5.000 contatos. Confirme a autorização de cada pessoa antes de incluí-la em uma campanha.</p>
+  </section>
+  <section id="ledger" hidden>
+    <div id="summary" class="summary"></div>
+    <article class="box">
+      <div class="bar"><h2>Histórico de disparos</h2><button id="reload" class="soft">Atualizar</button></div>
+      <div class="bar filters">
+        <input type="search" id="term" placeholder="Buscar nome, telefone ou campanha" aria-label="Buscar no histórico">
+        <select id="campaignFilter" aria-label="Campanha"><option value="">Todas as campanhas</option></select>
+        <label>De <input type="date" id="from"></label><label>Até <input type="date" id="to"></label>
+        <button id="reset" class="quiet">Limpar</button>
+      </div>
+      <div id="records"></div>
+      <div id="recordPages" class="bar pager"></div>
+    </article>
+    <p class="footnote">O histórico inclui somente campanhas da plataforma. “Enviado” indica que o WhatsApp aceitou o envio. A entrega e a leitura devem ser conferidas no seu WhatsApp. Horário de Brasília.</p>
+  </section>
+</main>
+<input id="csv" type="file" hidden accept=".csv,text/csv">
+<dialog class="bookDialog" id="modal" aria-labelledby="modalTitle">
+  <form id="editor">
+    <h2 id="modalTitle"></h2>
+    <div id="fields"></div>
+    <output id="formError" role="alert"></output>
+    <div><button type="button" id="cancel">Cancelar</button><button id="confirm" type="submit">Salvar</button></div>
+  </form>
+</dialog>
+</body>
+</html>

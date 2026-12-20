@@ -4,42 +4,24 @@ const goLogin = () => {
   location.replace("/login.html"+(location.pathname.startsWith("/painel")?"?painel":""));
 };
 window.mapsCloud = {
-  bindCRM(state,toast) {
-    let importing=false;
-    const groups=document.querySelectorAll(".export-actions,.export-buttons");
-    for(const group of groups){
-      const button=document.createElement("button");
-      button.type="button";
-      button.textContent="Enviar ao CRM";
-      button.title="Importar apenas as empresas filtradas";
-      button.className=group.classList.contains("export-buttons")?"btn":"pill-btn";
-      button.style.cssText="background:#e3f4ec;color:#086345;font-weight:600";
-      button.dataset.crm="all";
-      group.prepend(button);
+  bindLists(state,toast){
+    const {api}=window.connectBook(document.body.dataset.area);
+    for(const group of document.querySelectorAll(".export-actions,.export-buttons")){
+      const b=document.createElement("button");
+      b.type="button";b.textContent="Salvar em lista";b.title="Salvar os contatos filtrados";b.dataset.book="all";
+      b.className=group.classList.contains("export-buttons")?"btn":"pill-btn";
+      b.style.cssText="background:#e3f4ec;color:#086345;font-weight:600";group.prepend(b);
     }
     document.addEventListener("click",async e=>{
-      const button=e.target.closest("button[data-crm]");
-      if(!button || importing || !state.current)return;
-      const job=state.current;
-      const all=button.dataset.crm==="all";
-      const items=all?state.visible:[state.visible[Number(button.dataset.crm)]];
-      if(!items.length || !items[0])return toast("Nenhuma empresa selecionada pelos filtros.");
-      if(all && !confirm("Enviar "+items.length+" empresa(s) exibida(s) ao seu CRM? As negociações já cadastradas serão preservadas."))return;
-      const indexes=items.map(row=>state.rows.indexOf(row));
-      importing=true;
-      const previous=button.textContent;
-      button.disabled=true;button.textContent="Salvando…";
-      try {
-        const r=await window.mapsCloud.request("/api/jobs?crm=import",{
-          method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({job,indexes})
-        });
-        const data=await r.json();
-        if(!r.ok)throw Error(data.message||"Não foi possível salvar no CRM.");
-        button.textContent=all?previous:"No CRM";
-        toast((data.added===1?"1 empresa adicionada":data.added+" empresas adicionadas")+" ao CRM."+
-          (data.skipped?" "+data.skipped+" já cadastrada(s) ou sem nome.":"")+" Abra Funil / CRM para acompanhar.",6000);
-      }catch(error){button.textContent=previous;toast(error.message);}
-      finally{importing=false;button.disabled=false;}
+      const b=e.target.closest("button[data-book]");
+      if(!b||!state.current||b.disabled)return;
+      const rows=b.dataset.book==="all"?state.visible:[state.visible[Number(b.dataset.book)]];
+      if(!rows.length||!rows[0])return toast("Nenhuma empresa selecionada pelos filtros.");
+      const source=state.jobs.find(j=>j.id===state.current)?.name||"Busca de leads";
+      const people=rows.map(r=>({company:r.title,name:r.title,phone:r.phone,address:r.address,category:r.category,source}));
+      b.disabled=true;
+      try{await window.saveToBook(api,people,source,result=>toast(result.added+" adicionado(s) em "+result.title+" · "+result.skipped+" repetido(s). Acesse Minhas listas.",5000));}
+      catch(e){toast(e.message,6000);}finally{b.disabled=false;}
     });
   },
   async request(url, options) {

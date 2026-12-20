@@ -6,8 +6,8 @@
   const icons={
     search:"M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0M15 15l6 6",
     send:"M3 10L21 3l-7 18-3-8zM11 13 21 3",
-    chat:"M4 4h16a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H10l-6 4v-4H3V5a1 1 0 0 1 1-1zM7 9h10M7 13h6",
-    crm:"M3 4h18v16H3zM9 4v16M15 4v16",
+    lists:"M6 6h15M6 12h15M6 18h15M2 6h.2M2 12h.2M2 18h.2",
+    crm:"M3 11a9 9 0 1 1 2 7M3 5v6h6M12 7v5l3 2",
     connect:"M9 15l6-6M8 10l-3 3a4.24 4.24 0 1 0 6 6l3-3M16 14l3-3a4.24 4.24 0 0 0-6-6l-3 3",
     shield:"M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5zM8 12l3 3 5-6",
     exit:"M10 3H5v18h5M9 12h12m-4-4 4 4-4 4",
@@ -17,9 +17,9 @@
   const svg=k=>'<svg aria-hidden="true" viewBox="0 0 24 24"><path d="'+icons[k]+'"/></svg>';
   const actions=[
     ["painel","search","Busca de leads"],
-    ["disparo","send","Disparo"],
-    ["conversas","chat","Conversas"],
-    ["crm","crm","Funil / CRM"],
+    ["listas","lists","Minhas listas"],
+    ["disparo","send","Disparos"],
+    ["crm","crm","CRM de envios"],
     ["conexao","connect","Conexão"],
     ["admin","shield","Administrar acessos"]
   ];
@@ -73,7 +73,7 @@
   document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!shade.hidden)mobile(false);});
   get("railExit").onclick=()=>get("logout").click();
   window.showAdminLink=flag=>{get("railAdmin").hidden=flag!==true;};
-  if(["admin","crm"].includes(page)){
+  if(page==="admin"){
     fetch("/api/jobs?session=profile",{cache:"no-store"}).then(r=>r.ok?r.json():{}).then(data=>window.showAdminLink(data.admin)).catch(()=>{});
   }
 })();
