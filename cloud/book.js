@@ -2,6 +2,7 @@
 window.connectBook=(page,getSender=()=>undefined)=>{
   let token="",expires=0,renewing,profileId="";
   const origin="http://127.0.0.1:8794",hosted=origin.startsWith("https:");
+  const managed=false;
   let warming;
   async function awake(){
     try{
@@ -64,6 +65,7 @@ window.connectBook=(page,getSender=()=>undefined)=>{
     if(hosted&&(!token||Date.now()>expires)){
       if(warming)await warming;
       else if(!await awake()){
+        if(managed)throw Error("O conector não respondeu. Verifique se o período de teste ainda está ativo e tente novamente.");
         if(page==="conexao"&&op==="status")return {status:"offline",temporary:true,asleep:true};
         if(!interactive)throw Error("Servidor em repouso. Clique para reabrir.");
         warming??=wake().finally(()=>warming=null);

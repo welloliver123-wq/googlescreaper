@@ -3,7 +3,6 @@ const http=require("node:http");
 const fs=require("node:fs"),path=require("node:path");
 const {randomBytes}=require("node:crypto");
 const {Queue,ensure}=require("./queue.cjs");
-const {Channel}=require("./whatsapp.cjs");
 const operation=require("./operations.cjs");
 const {cloudAuth}=require("./cloud-auth.cjs");
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -15,7 +14,16 @@ function origin(value){
   if(url.protocol!=="https:"||url.origin!==value||url.port||!url.hostname.includes("."))throw Error("Use uma origem HTTPS sem caminho.");
   return url;
 }
-function hosted({base,site,endpoint,remote,createChannel=(folder,q)=>new Channel(folder,q,{temporary:true}),now=Date.now,onIdle=null}){
+function channelFactory(engine="chrome"){
+  if(engine==="socket"){
+    const {SocketChannel}=require("./pilot/socket.cjs");
+    return (_,queue)=>new SocketChannel(queue);
+  }
+  if(engine!=="chrome")throw Error("Motor de conexão inválido.");
+  const {Channel}=require("./whatsapp.cjs");
+  return (folder,queue)=>new Channel(folder,queue,{temporary:true});
+}
+function hosted({base,site,endpoint,remote,createChannel=channelFactory(),now=Date.now,onIdle=null}){
   if(!base||!path.isAbsolute(base)||!fs.statSync(base).isDirectory())throw Error("Use um diretório persistente absoluto.");
   const host=origin(endpoint).host;
   origin(site);
@@ -250,17 +258,20 @@ function hosted({base,site,endpoint,remote,createChannel=(folder,q)=>new Channel
   }
   return {server,audit,tick,close};
 }
-module.exports={hosted};
+module.exports={hosted,channelFactory};
 if(require.main===module){
   process.umask(0o077);
   const remote=cloudAuth(process.env);
   for(const name of ["CHANNEL_EMAIL","CHANNEL_PASSWORD","SUPABASE_PUBLISHABLE_KEY","SUPABASE_URL"])delete process.env[name];
+  const container=process.env.CHANNEL_INGRESS==="container";
+  if(container&&process.env.CHANNEL_EC2_IDLE==="1")throw Error("Desligamento EC2 incompatível com o contêiner.");
   const app=hosted({remote,site:process.env.SITE_ORIGIN,endpoint:process.env.CHANNEL_ORIGIN,base:process.env.CHANNEL_DATA,
+    createChannel:channelFactory(process.env.CHANNEL_ENGINE),
     onIdle:process.env.CHANNEL_EC2_IDLE==="1"?()=>shutdown(75):null});
   const port=Number(process.env.PORT||8795);
   const audit=()=>app.audit().catch(()=>console.error("Verificação de contas indisponível."));
   const timers=[];
-  app.server.listen(port,"127.0.0.1",()=>{
+  app.server.listen(port,container?"0.0.0.0":"127.0.0.1",()=>{
     console.info("Conector de nuvem ativo.");
     void audit();timers.push(setInterval(audit,60000),setInterval(()=>app.tick().catch(()=>shutdown(1)),1500));
   });

@@ -1,0 +1,12 @@
+{
+  "name": "listas-piloto-temporario",
+  "private": true,
+  "version": "1.0.0",
+  "packageManager": "pnpm@11.25.0",
+  "engines": { "node": ">=24" },
+  "dependencies": {
+    "@whiskeysockets/baileys": "7.2.4",
+    "qrcode": "1.5.4"
+  },
+  "scripts": { "test": "node --test socket.test.cjs" }
+}

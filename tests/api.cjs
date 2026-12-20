@@ -174,13 +174,16 @@ test("Código de conexão exige conta autenticada, POST e origem da plataforma",
 
 test("Somente usuário autorizado pode pedir partida e o navegador não escolhe a máquina",async t=>{
   settings();
-  const target=require("../cloud/target.json"),old=target.origin;
-  t.after(()=>target.origin=old);
+  const target=require("../cloud/target.json"),old={...target};
+  t.after(()=>{delete target.provider;Object.assign(target,old);});
   const req={method:"POST",query:{channel:"wake"},headers:{cookie:"__Host-maps=demo"},body:{instanceId:"outra"}};
   const aws=t.mock.method(require("../cloud/wake.cjs"),"wake",async(...args)=>{assert.equal(args.length,0);return {starting:true};});
   target.origin="";
   assert.equal((await request(req)).code,404);
   target.origin="https://canal.example.org";
+  target.provider="guara";
+  assert.equal((await request(req)).code,404);assert.equal(aws.mock.callCount(),0);
+  delete target.provider;
   assert.equal((await request({...req,headers:{}})).code,401);
   assert.equal((await request({...req,headers:{...req.headers,origin:"https://outra.example.org"}})).code,403);
   assert.equal((await request({...req,method:"GET"})).code,405);

@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!hosted.cjs
+!queue.cjs
+!cloud-auth.cjs
+!operations.cjs
+!book.cjs
+!pilot/
+pilot/**
+!pilot/socket.cjs
+!pilot/package.json
+!pilot/pnpm-lock.yaml
+!pilot/pnpm-workspace.yaml

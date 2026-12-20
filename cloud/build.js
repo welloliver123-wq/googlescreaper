@@ -27,6 +27,7 @@ if(!policy.includes(" "+(target||"http://127.0.0.1:8794")+" ")||(target&&policy.
 if(target){
   if(!/^https:\/\/[a-z0-9.-]+\.[a-z0-9-]+$/.test(target)||new URL(target).origin!==target)throw Error("Origem inválida.");
   const script=fs.readFileSync("cloud/book.js","utf8").replace("http://127.0.0.1:8794",target)
+    .replace("const managed=false;", "const managed="+(require("./target.json").provider==="guara")+";")
     .replace("Abra o atalho “Abrir WhatsApp da plataforma.cmd” neste Windows e permita o acesso à rede local no navegador.","O servidor do WhatsApp não respondeu. Confira o histórico antes de tentar enviar de novo.");
   const page=fs.readFileSync("cloud/channel.html","utf8")
     .replace("Conector local indisponível","Conector da nuvem indisponível")

@@ -37,7 +37,8 @@ async function handler(req,res) {
   if (query.channel==="wake") {
     if(!token)return fail(res,401,"Entre para continuar.");
     if(method!=="POST")return fail(res,405,"Operação inválida.");
-    if(!require("../cloud/target.json").origin)return fail(res,404,"Piloto de nuvem desativado.");
+    const target=require("../cloud/target.json");
+    if(!target.origin||target.provider==="guara")return fail(res,404,"Partida EC2 desativada.");
     const user=await rpc({action:"profile"});
     if(!user.ok)return fail(res,[401,403].includes(user.status)?user.status:502,"Confira sua sessão.");
     try{

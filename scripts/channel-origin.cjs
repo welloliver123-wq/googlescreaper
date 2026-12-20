@@ -10,14 +10,15 @@ function validate(origin){
     throw Error("Informe a origem HTTPS exclusiva do conector, sem barra final.");
   return origin;
 }
-function configure(arg){
+function configure(arg,provider="aws"){
   if(!arg)throw Error("Use local ou a origem HTTPS do conector.");
+  if(!["aws","guara"].includes(provider))throw Error("Provedor do piloto inválido.");
   const origin=validate(arg);
   const before=validate(JSON.parse(fs.readFileSync(config,"utf8")).origin)||loopback;
   const raw=fs.readFileSync(routes,"utf8");
   if(raw.split(" "+before+" ").length!==2)throw Error("Confira connect-src em vercel.json.");
   fs.writeFileSync(routes,raw.replace(" "+before+" "," "+(origin||loopback)+" "));
-  fs.writeFileSync(config,JSON.stringify({origin})+"\n");
+  fs.writeFileSync(config,JSON.stringify(origin&&provider==="guara"?{origin,provider}:{origin})+"\n");
 }
 module.exports={configure,validate,loopback};
-if(require.main===module)configure(process.argv[2]);
+if(require.main===module)configure(process.argv[2],process.argv[3]);
