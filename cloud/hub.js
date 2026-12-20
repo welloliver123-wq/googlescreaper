@@ -2,6 +2,7 @@
 (()=>{
 const $=id=>document.getElementById(id),crm=document.body.dataset.area==="crm";
 const {api,cloud,login}=window.connectBook(crm?"crm":"listas");
+$("engineLink").textContent=window.channelCloud?"Nuvem · teste  /  Acessar dados do Windows":"Windows  /  Acessar dados da nuvem";
 const node=(tag,text,css)=>{const e=document.createElement(tag);if(text!==undefined)e.textContent=text;if(css)e.className=css;return e;};
 const norm=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const date=t=>new Date(t).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",dateStyle:"short",timeStyle:"short"});
@@ -219,10 +220,10 @@ async function detail(r){
   if(data.status==="unknown")fields.push(node("p","Confira no WhatsApp antes de repetir este envio."));
   modal(data.status==="sent"?"Mensagem enviada":"Detalhes da tentativa",fields);
 }
-async function records(){
+async function records(interactive=true){
   const seq=++sequence,p=filters();
   if(p.from&&p.to&&p.from>p.to)return info("A data inicial deve vir antes da data final.",true);
-  const data=await api("history",p);if(seq!==sequence)return;
+  const data=await api("history",p,interactive!==false);if(seq!==sequence)return;
   info("");page=data.page;
   const t=data.totals,counts=[["","Tentativas",t.sent+t.unknown+t.other],["sent","Enviados",t.sent],["unknown","A confirmar",t.unknown],["other","Não enviados",t.other]];
   $("summary").replaceChildren();
@@ -259,7 +260,7 @@ async function start(){
   if(crm){
     $("tools").append(link("Ver campanhas","/disparo","primary"));
     await records();$("ledger").hidden=false;
-    setInterval(()=>{if(!document.hidden&&!$("modal").open&&!["INPUT","SELECT"].includes(document.activeElement.tagName))records().catch(report);},20000);
+    setInterval(()=>{if(!document.hidden&&!$("modal").open&&!["INPUT","SELECT"].includes(document.activeElement.tagName))records(false).catch(report);},20000);
   }else{
     $("tools").append(link("Buscar leads","/painel#sec-new","soft"),btn("Importar anteriores",previous,"soft"),btn("+ Nova lista",create,"primary"));
     await update();$("lists").hidden=false;

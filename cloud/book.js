@@ -1,6 +1,42 @@
 "use strict";
+window.channelCloud=true;
+try{window.channelCloud=localStorage.getItem("wa-location")!=="windows";}catch{}
 window.connectBook=(page,getSender=()=>undefined)=>{
   let token="",expires=0,renewing,profileId="";
+  const hosted=window.channelCloud;
+  let account;
+  async function relay(action,params){
+    let r;
+    try{
+      r=await fetch("/api/pilot",{method:"POST",credentials:"same-origin",redirect:"error",cache:"no-store",
+        headers:{"Content-Type":"application/json"},body:JSON.stringify({action,params}),signal:AbortSignal.timeout(35000)});
+    }catch{throw Error("Sem resposta do conector. Confira o histórico antes de repetir.");}
+    if(r.status===401||r.status===403){login();throw Error("Confira seu acesso.");}
+    const payload=await r.json().catch(()=>null);
+    if(!r.ok||!payload)throw Error(payload?.message||"O conector não confirmou a operação. Confira o histórico.");
+    return payload;
+  }
+  async function pilot(op,data){
+    account??=relay("status",{}).then(r=>r.owner).catch(e=>{account=null;throw e;});
+    const owner=await account;
+    if(!owner)throw Error("A sessão mudou. Entre novamente.");
+    const id=crypto.randomUUID(),raw=JSON.stringify({...data,op,sender:getSender()});
+    let result,part=0;
+    for(let from=0;from<raw.length;){
+      let end=Math.min(raw.length,from+350000);
+      if(end<raw.length&&raw.charCodeAt(end-1)>=0xd800&&raw.charCodeAt(end-1)<=0xdbff)end--;
+      result=await relay("push",{owner,id,part:part++,text:raw.slice(from,end),last:end===raw.length});
+      from=end;
+    }
+    let text=result.text;
+    for(let i=1;!result.last&&i<=90;i++){
+      result=await relay("read",{id,part:i});
+      text+=result.text;
+    }
+    const answer=JSON.parse(text);
+    if(!answer.ok)throw Error(answer.message);
+    return answer.value;
+  }
   const login=()=>{
     const route=page==="map"?"painel":page;
     const hash=page==="disparo"&&/^#(?:lista|selecao)=[0-9a-f-]{36}$/.test(location.hash)?location.hash:"";
@@ -36,6 +72,7 @@ window.connectBook=(page,getSender=()=>undefined)=>{
     profileId=grant.profile;token=grant.token;expires=Date.now()+70000;
   }
   async function api(op,data={}){
+    if(hosted)return pilot(op,data);
     const sender=getSender();
     if(!token||Date.now()>expires){
       renewing??=pair().finally(()=>renewing=null);
@@ -44,7 +81,7 @@ window.connectBook=(page,getSender=()=>undefined)=>{
     return call(op,{sender,...data});
   }
   document.addEventListener("visibilitychange",()=>{if(!document.hidden)expires=0;});
-  return {api,cloud,login};
+  return {api,cloud,login,hosted};
 };
 window.saveToBook=async(api,people,title,done,initial=null)=>{
   const dialog=document.createElement("dialog");

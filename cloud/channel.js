@@ -27,8 +27,27 @@ const norm=s=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
 const wizard=$("wizard");
 let refreshing=false,online=false,status={},campaigns=[],timer,lastList=0;
 let initialList=/^#(lista|selecao)=([0-9a-f-]{36})$/.exec(location.hash);
-const {api,cloud,login}=window.connectBook(page,()=>status.number);
+const {api,cloud,login,hosted}=window.connectBook(page,()=>status.number);
 $("pageTitle").textContent=titles[page][0];$("intro").textContent=titles[page][1];document.title=titles[page][0]+" · Listas de empresas";
+$("engineCloud").setAttribute("aria-pressed",String(hosted));
+$("engineLocal").setAttribute("aria-pressed",String(!hosted));
+$("engineTitle").textContent=hosted?"Nuvem · teste":"Conector do Windows";
+$("engineHint").textContent=hosted?"Para ver suas listas e campanhas antigas, selecione Windows. Confira os descadastros antes do primeiro disparo.":"Suas listas e campanhas locais ficam neste computador.";
+if(hosted){
+  $("offlineTitle").textContent="Conector da nuvem indisponível";
+  $("engineInfo").querySelector("b").textContent="Conexão temporária";
+  $("engineInfo").querySelector("p").textContent="Escaneie o QR a cada sessão. O WhatsApp será desconectado após a última campanha ou 15 minutos sem campanha ativa. Esta integração é não oficial e o número pode sofrer restrições.";
+  $("engineCampaign").textContent="Recomendamos manter o computador ligado e acompanhar os envios. Ao encerrar a última campanha o número será desconectado. Libere o próximo lote em até 15 minutos ou escaneie um novo QR.";
+  $("engineSender").textContent="WhatsApp · sessão temporária na Vercel";
+}
+function chooseEngine(next){
+  if(next===hosted)return;
+  if(!confirm("Cada ambiente tem listas, bloqueios e histórico próprios. Trocar de ambiente não interrompe disparos em andamento. Continuar?"))return;
+  try{localStorage.setItem("wa-location",next?"vercel":"windows");location.replace(location.pathname);}
+  catch{notice("Permita o armazenamento de preferências no navegador.");}
+}
+$("engineCloud").onclick=()=>chooseEngine(true);
+$("engineLocal").onclick=()=>chooseEngine(false);
 function notice(text,ok=false){
   if(wizard.open){$("problem").hidden=!text;$("problem").textContent=text;return;}
   $("notice").hidden=!text;$("notice").textContent=text;$("notice").classList.toggle("ok",ok);
@@ -45,10 +64,11 @@ function button(text,fn,cls="secondary"){
 }
 function connection(s){
   status=s;const ready=s.status==="ready",waiting=["starting","syncing","qr"].includes(s.status);
-  const label=ready?"WhatsApp +"+s.number:states[s.status]||"Conector indisponível";
+  const reasons={finished:"Disparos finalizados. Número desconectado.",idle:"Sessão encerrada por inatividade.",expired:"Sessão expirada. Conecte novamente."};
+  const label=s.ending?"Desconectando…":ready?"WhatsApp +"+s.number:states[s.status]||"Conector indisponível";
   $("state").textContent=label;$("state").classList.toggle("connected",ready);
   $("sender").textContent=label;
-  $("connect").hidden=ready||waiting;
+  $("connect").hidden=ready||waiting||s.ending===true;
   $("disconnect").hidden=!waiting&&!ready;
   $("disconnect").textContent=ready?"Desconectar":"Cancelar conexão";
   $("inbox").hidden=!ready;
@@ -56,20 +76,23 @@ function connection(s){
   $("qr").hidden=!s.qr;
   if(s.qr&&$("qr").src!==s.qr)$("qr").src=s.qr;
   else if(!s.qr)$("qr").removeAttribute("src");
-  $("qrStatus").textContent=label;
-  $("qrHelp").textContent=ready?"Seu número está vinculado a esta conta.":"O QR Code é pessoal. Não compartilhe a imagem.";
+  const end=s.temporary&&s.status==="offline"&&!s.ending?reasons[s.reason]:"";
+  $("qrStatus").textContent=end||label;
+  const message=s.warning?"Confira no celular se o dispositivo foi desvinculado.":end||"";
+  $("sessionInfo").textContent=message;$("sessionInfo").hidden=!message;
+  $("qrHelp").textContent=s.asleep?"Clique em Gerar QR Code para iniciar o servidor de teste.":ready?(s.temporary?"A sessão termina ao concluir os disparos.":"Seu número está vinculado a esta conta."):"O QR Code é pessoal. Não compartilhe a imagem.";
 }
 let retryAt=0,retryDelay=5000;
-async function refresh(force=false){
+async function refresh(force=false,interactive=false){
   if(refreshing||(!force&&document.hidden))return;
   refreshing=true;
   try{
-    const s=await api("status",{qr:page==="conexao"});
+    const s=await api("status",{qr:page==="conexao"},interactive);
     connection(s);online=true;
     $("offline").hidden=true;$(page).hidden=false;
     $("new").hidden=page!=="disparo";
     if(page==="disparo"&&(force||Date.now()-lastList>8000)){
-      campaigns=await api("list");lastList=Date.now();renderList();
+      campaigns=await api("list",{},interactive);lastList=Date.now();renderList();
     }
     if(page==="disparo"&&initialList){
       const [,kind,key]=initialList;initialList=null;history.replaceState(null,"",location.pathname);
@@ -88,11 +111,11 @@ async function refresh(force=false){
   }catch(e){
     online=false;connection({number:status.number});$("offline").hidden=false;
     retryAt=Date.now()+retryDelay;retryDelay=Math.min(30000,2*retryDelay);
-    $("offlineInfo").textContent=e.message+" Vamos tentar reconectar automaticamente.";
+    $("offlineInfo").textContent=e.message+(hosted?"":" Vamos tentar reconectar automaticamente.");
     $(page).hidden=true;$("new").hidden=true;
   }finally{refreshing=false;}
 }
-$("retry").onclick=act(()=>refresh(true));
+$("retry").onclick=act(()=>refresh(true,true));
 $("connect").onclick=act(async()=>connection(await api("connect")));
 $("disconnect").onclick=act(async()=>{
   if(confirm("Encerrar a conexão e pausar as campanhas deste número?"))connection(await api("disconnect"));
@@ -368,7 +391,7 @@ $("draft").onclick=()=>save(false);$("activate").onclick=()=>save(true);
   try{
     const profile=await cloud("session=profile");
     window.showAdminLink(profile.admin);
-    await refresh(true);
+    await refresh(true,true);
     // Somente a leitura de estado é repetida. Nunca repetir envios.
     setInterval(()=>{if(online||Date.now()>=retryAt)refresh();},page==="conexao"?3500:6000);
   }catch(e){report(e);}

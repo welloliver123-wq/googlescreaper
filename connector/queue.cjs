@@ -101,6 +101,7 @@ class Queue{
         if(c.status!=="running"||c.sender!==io.sender()||this.blocked(r.phone))return;
         c.log.push(line);c.remaining--;this.put(c);
         try{
+          if(io.beforeSend)await io.beforeSend();
           const result=await io.send(r.phone,personalize(c.messages[i%c.messages.length],r),c.media,
             ()=>c.status==="running"&&io.sender()===c.sender&&!this.blocked(r.phone));
           line.status=result;

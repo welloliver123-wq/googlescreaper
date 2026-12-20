@@ -10,7 +10,10 @@ tests/
 supabase/
 scripts/
 worker/
-connector/
+connector/node_modules/
+connector/pilot/node_modules/
+connector/*.test.cjs
+connector/pilot/*.test.cjs
 .claude/
 public/
 *.md
