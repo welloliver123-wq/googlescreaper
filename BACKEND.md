@@ -6,7 +6,7 @@ O Windows já tem o mapa, o painel e o motor v1.18.1 locais. Abra Iniciar.cmd. E
 
 Na versão online o navegador acessa a Vercel por HTTPS. A função api/jobs.js trata a sessão do Supabase Auth e usa a Data API com o token do próprio usuário. O PostgreSQL autoriza cada ação, guarda a fila e os resultados. O processo worker/run.py recebe uma busca por vez, executa o motor oficial com Chromium, reduz os campos e devolve os resultados. Não há rota pública para o motor. A licença e os créditos estão em LICENSE e CREDITS.md. O [código do motor](https://github.com/gosom/google-maps-scraper/tree/v1.18.1) continua no projeto original.
 
-Sem um coletor ligado, as pesquisas ficam na fila. O site e as consultas ao histórico continuam independentes do computador. Para coletar com o PC desligado, mantenha o coletor em um ambiente Linux isolado de execução contínua. A Vercel atende requisições curtas e o banco mantém o estado entre elas. Consulte os [limites de duração das funções](https://vercel.com/docs/functions/limitations).
+Sem um coletor ligado, as pesquisas ficam na fila. O site e as consultas às pesquisas armazenadas continuam independentes do computador. Para coletar com o PC desligado, mantenha o coletor em um ambiente Linux isolado de execução contínua. A Vercel atende requisições curtas e o banco mantém o estado entre elas. Consulte os [limites de duração das funções](https://vercel.com/docs/functions/limitations).
 
 ## 1. Supabase
 
@@ -49,15 +49,14 @@ end $bind$;
 - O último login é o último registro de autenticação do Supabase. A contagem de buscas inclui as buscas ainda salvas. A aba **Atividade** mostra as 100 alterações administrativas mais recentes.
 - O plano é um nome para controle manual. As cotas são iguais para todos. Cobrança e confirmação de pagamento ficam fora do sistema. Para vender acessos, configure [SMTP próprio](https://supabase.com/docs/guides/auth/auth-smtp), verifique a entrega e use hospedagem que permita uso comercial conforme os [termos da Vercel](https://vercel.com/legal/terms).
 
-### CRM por usuário
+### Minhas listas e CRM de envios
 
-Após configurar o administrador, aplique [004_crm.sql](supabase/migrations/004_crm.sql) uma única vez no SQL Editor do mesmo projeto. Publique em seguida o site. O CRM online usa a mesma sessão da plataforma e não exige novas variáveis de ambiente.
+Mantenha as migrações 004 e 005 para recuperar cadastros antigos e autenticar o conector. Esta versão dispensa novas migrações. O site oferece somente a consulta do cadastro anterior para copiar contatos ativos para uma lista. Os dados originais permanecem no Supabase.
 
-- Use **Meu CRM** no mapa ou painel, ou abra `/crm`. **Novo lead** cadastra uma negociação manual. Nos resultados, **+ CRM** salva a empresa da linha. **Enviar ao CRM** importa a seleção que passou pelos filtros. O servidor usa o identificador da busca e as posições originais das empresas na lista, verifica a conta e copia os dados da própria pesquisa.
-- A importação ignora empresas sem nome ou já registradas com o mesmo nome e endereço normalizados. Na falta de endereço, a comparação usa nome e dígitos do telefone. A identificação original de uma empresa importada é preservada após edições. Verifique os arquivados se uma empresa já existir.
-- Abra um cartão ou arraste-o entre as etapas. Só as três primeiras etapas entram no valor em aberto. A aba **Agenda** ordena os retornos das negociações abertas, com ou sem data. O horário é de Brasília. Não são enviadas notificações externas.
-- As anotações são acrescentadas ao histórico, que exibe as últimas 100 alterações por lead. O arquivamento é reversível. Apagar a pesquisa original não apaga as cópias do CRM. Defina um prazo de retenção para contatos e histórico antes de operar com dados de clientes.
-- As tabelas privadas têm RLS e só a função autenticada acessa as linhas do respectivo usuário. O painel de acessos não permite abrir o CRM de outra conta. Suspensão ou expiração bloqueiam os pedidos da conta ao CRM. A remoção de uma conta no banco também apaga seus leads e histórico em cascata.
+- Em **Busca de leads**, use **+ Lista** ou **Salvar em lista** para copiar os resultados filtrados. Em **Minhas listas**, crie, renomeie, arquive ou restaure listas com até 5.000 contatos. É possível adicionar contatos avulsos, importar ou exportar CSV, copiar entre listas e remover contatos.
+- O conector usa um SQLite por usuário. A tabela contact_lists é criada no primeiro acesso. A revisão evita sobrescrever alterações de outra aba. Números com DDD brasileiro recebem +55. Use +DDI para números internacionais. Números equivalentes aparecem uma vez por lista.
+- O **CRM de envios** mostra somente registros de campanhas da plataforma. Permite filtrar por campanha, destinatário, período e resultado, abrir detalhes e consultar o texto personalizado. O registro mantém o destinatário da campanha mesmo se a lista mudar. O estado **Enviado** indica aceitação pelo WhatsApp. Consulte entrega e leitura no aplicativo do número remetente.
+- O conector precisa estar em execução para abrir listas, campanhas e histórico. É possível consultar esses dados com o WhatsApp desvinculado.
 
 ## 2. GitHub e Vercel
 
@@ -103,10 +102,7 @@ Todos os pedidos usam a mesma origem HTTPS. POST usa application/json. A funçã
 | GET | /api/jobs?session=profile | Indicar se a conta ativa é administradora |
 | GET | /api/jobs?admin=list | Listar clientes e alterações recentes, somente para o administrador |
 | POST | /api/jobs?admin=OPERAÇÃO | Usar create, edit, renew, pause ou resume. As alterações de clientes existentes exigem id e revision atuais |
-| GET | /api/jobs?crm=list | Página com até 200 leads da conta. Para continuar, use after com o último UUID recebido |
-| GET | /api/jobs?crm=history&id=UUID | Últimas 100 alterações de um lead |
-| POST | /api/jobs?crm=import | Informar job e indexes das linhas selecionadas, começando em zero |
-| POST | /api/jobs?crm=OPERAÇÃO | Usar create, update, move, archive ou restore. As alterações exigem id e revision atuais |
+| GET | /api/jobs?crm=list | Até 200 contatos antigos da conta. Para continuar, use after com o último UUID recebido |
 | POST | /api/jobs | Criar uma busca |
 | GET | /api/jobs | Histórico da conta |
 | GET | /api/jobs?id=UUID | Consultar o estado |
@@ -123,7 +119,7 @@ A interface recebe dez campos por empresa, incluindo coordenadas, telefone e sit
 
 ## WhatsApp no Windows
 
-Após a migração 004, aplique [005_canal.sql](supabase/migrations/005_canal.sql) uma única vez antes de publicar o novo site. Ela adiciona etiquetas ao CRM e a função `maps_channel`. O papel anônimo não pode executá-la. O navegador pede um código de uso único por `POST /api/jobs?channel=issue` com a sessão ativa. A conta técnica do coletor pode trocar o código em até 90 segundos, verificar a autorização e registrar ações pós-envio limitadas ao CRM desse usuário. O banco guarda resumos dos códigos e das chaves. A função não tem acesso a conversas.
+Após a migração 004, aplique [005_canal.sql](supabase/migrations/005_canal.sql) uma única vez. A função maps_channel emite códigos para contas autenticadas e ativas. O conector troca o código por autorização temporária e verifica o acesso antes dos envios.
 
 Neste piloto, o navegador e o conector devem rodar na mesma máquina. Use um perfil privado do Windows com Chrome ou Edge, Python do coletor e Node.js 24 com pnpm 11. Se a origem da instalação mudar, ajuste a constante `site` em `connector/server.cjs` para o domínio HTTPS exato antes de iniciar. Não use curingas nem exponha a porta 8794. O conector usa o navegador instalado e LocalAuth. As dependências de extração e armazenamento remoto ficam desativadas.
 
@@ -139,21 +135,13 @@ node server.cjs
 O Windows configurado para o piloto usa a conta técnica protegida pelo Windows em vez de variáveis persistentes. Nunca forneça essa conta aos clientes. A Vercel hospeda a interface. O piloto não oferece hospedagem multiusuário das conexões para outros computadores.
 
 1. Abra `/conexao` e, se o navegador perguntar, autorize a comunicação local apenas para o site da plataforma. Gere o QR Code e use **Dispositivos conectados** no WhatsApp do celular. Não compartilhe o código.
-2. Abra `/conversas` ou clique em **Conversar** na busca, no mapa ou no CRM. Abrir um número não envia mensagens. Enter envia a resposta e Shift+Enter quebra a linha. Em notas internas, o Enter apenas quebra a linha. A lista traz até 200 conversas individuais e as últimas 60 mensagens de cada uma. O conector carrega as fotos de perfil permitidas e as imagens comuns de até 12 MB conforme aparecem na tela, sem copiar a mídia para o Supabase. A visualização única fica no WhatsApp. Clique na imagem para ampliar. Mensagens de voz e arquivos de áudio de até 16 MB são carregados ao clicar em **Ouvir**. A reprodução depende do formato aceito pelo navegador. A velocidade pode ser alternada entre 1×, 1,5× e 2×. Use o raio ou Ctrl+K para ações rápidas. O agendamento prepara um envio individual que precisa de revisão e confirmação.
-3. Em `/disparo`, crie um rascunho. Selecione somente contatos que autorizaram o envio. Um número público não comprova autorização. Confira o DDI, o remetente, o lote e o horário de Brasília. As variações se alternam entre destinatários. Depois de ativar, acompanhe o andamento e libere cada lote seguinte manualmente.
+2. Em Minhas listas, marque os contatos desejados ou filtre a lista. Clique em **Criar campanha** e confira a quantidade. Os contatos sem telefone válido ou com pedido de saída ficam fora da seleção. A autorização de envio deve ser confirmada em cada ativação. Um telefone público não comprova autorização.
+3. Em Disparos, configure a mensagem, os destinatários, o remetente, o intervalo, o lote e o agendamento em horário de Brasília. Revise e confirme. Para conversar, abra o próprio WhatsApp. A plataforma só trata pedidos de saída reconhecidos pelo conector, como SAIR ou STOP, sem oferecer uma caixa de entrada.
 4. Mantenha a máquina acordada. Fechar a aba ou sair do site não interrompe uma campanha ativa. Use **Pausar** ou **Desconectar** para interromper novos disparos. O conector verifica a autorização antes do envio. Após 23 horas sem renovação pela interface ou ao reiniciar o processo, as campanhas ativas pausam e exigem retomada manual. Confira entregas incertas diretamente no WhatsApp antes de qualquer novo envio.
 
-No Windows, novos perfis do navegador ficam em `%LOCALAPPDATA%\ListasEmpresas\WhatsApp`, separados por usuário. O caminho curto permite que o Chrome crie o banco local mesmo quando a instalação fica dentro de várias subpastas. Perfis antigos com banco já criado, campanhas, anexos, notas e respostas salvas permanecem em `local/whatsapp`. Proteja os dois diretórios e não os compartilhe. O site consulta o histórico do WhatsApp pelo conector local. Vincular um contato e usar ações de CRM envia dados do lead ao Supabase. Desconectar não apaga campanhas e anotações. Em caso de perda da máquina, remova o aparelho no celular.
+No Windows, novos perfis do navegador ficam em `%LOCALAPPDATA%\ListasEmpresas\WhatsApp`, separados por usuário. O caminho curto permite que o Chrome crie o banco local mesmo quando a instalação fica dentro de várias subpastas. Perfis antigos com banco já criado, campanhas, anexos, notas e respostas salvas permanecem em `local/whatsapp`. Proteja os dois diretórios e não os compartilhe. Desconectar preserva as listas e o histórico de campanhas. Em caso de perda da máquina, remova o aparelho no celular.
 
 O [conector não oficial](https://github.com/pedroslopez/whatsapp-web.js) pode parar de funcionar ou levar ao bloqueio do número. Nenhum intervalo elimina esse risco. Observe as [diretrizes de mensagens](https://www.whatsapp.com/legal/messaging-guidelines) e respeite desistências, inclusive as recebidas enquanto o conector estiver desligado.
-
-### Áudio e anexos em Conversas
-
-Na aba **Responder**, o clipe permite escolher uma imagem ou um documento de até 10 MB por envio. É possível colar imagens no campo de resposta. Revise o destinatário, inclua uma legenda opcional e confirme. A interface aceita JPG, PNG, WebP, PDF, DOC/DOCX, XLS/XLSX, PPT/PPTX, ODT, ODS, ODP, TXT e CSV.
-
-O microfone pede permissão ao navegador em `/conversas`. Grave até 5 minutos, pause se precisar e use **Parar e revisar** para ouvir, refazer ou enviar. Ao sair da aba, a gravação para. O conector precisa de FFmpeg com libopus no PATH ou de `FFMPEG_PATH` apontando para o executável. A conversão em Ogg Opus usa memória e o anexo segue do navegador para o conector local e o WhatsApp. A prévia fica no navegador até o envio ou descarte. As notas internas continuam separadas.
-
-Se o conector parar, reabra-o neste Windows. A página visível tenta restabelecer a comunicação com intervalos progressivos, sem repetir envios. Após reiniciar, o conector só tenta retomar o perfil anteriormente vinculado quando a mesma conta se autentica. **Desconectar** desativa essa retomada. Para testar sem enviar mensagens, use `node --test connector/test.cjs`.
 
 ## 5. Revisão de segurança e testes
 
@@ -162,5 +150,5 @@ Se o conector parar, reabra-o neste Windows. A página visível tenta restabelec
 - O coletor aceita opções limitadas, sem comandos livres, proxies fornecidos pelo cliente ou coleta de e-mails. Visitas a sites externos aumentam o risco de requisições à rede interna. O isolamento de saída continua necessário. [Orientação da OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html).
 - Links Web aceitam HTTP e HTTPS. Os botões de exportação e o script Python tratam prefixos de fórmulas. Importar como texto é recomendado, especialmente com o CSV bruto original do modo local. [Riscos em CSV](https://owasp.org/www-community/attacks/CSV_Injection).
 - O serviço usa terceiros para mapas, geocodificação e fontes. Endereços consultados podem ser enviados ao Nominatim. O histórico online permanece até exclusão. Apagar uma pesquisa não elimina cópias já baixadas nem backups. Defina retenção e revise termos de uso e privacidade antes de operar.
-- Para repetir os testes, execute `node --test tests/api.cjs` e `node cloud/build.js`. O teste `node tests/db.cjs` usa @electric-sql/pglite 0.6.3, disponível como dependência de teste ou via PGLITE_PATH apontando para dist/index.cjs. Ele simula auth.uid() e executa a migração em PostgreSQL temporário.
+- Para repetir os testes, execute `node --test tests/api.cjs tests/contacts.cjs connector/test.cjs` e `node cloud/build.js`. O teste `node tests/db.cjs` usa @electric-sql/pglite 0.6.3, disponível como dependência de teste ou via PGLITE_PATH apontando para dist/index.cjs. Ele simula auth.uid() e executa a migração em PostgreSQL temporário.
 - Antes de liberar o sistema, teste login, criação de uma busca mínima, conclusão, exportação, saída e isolamento entre contas no projeto real. Os testes locais não substituem a validação do ambiente em produção.

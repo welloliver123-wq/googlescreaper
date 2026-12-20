@@ -12,7 +12,6 @@ Environment=HOME=/var/lib/listas-channel
 Environment=CHANNEL_DATA=/var/lib/listas-channel/accounts
 Environment=PORT=8795
 Environment=CHROME_PATH=/usr/bin/chromium
-Environment=FFMPEG_PATH=/usr/bin/ffmpeg
 EnvironmentFile=/etc/listas-channel.env
 StateDirectory=listas-channel
 StateDirectoryMode=0700

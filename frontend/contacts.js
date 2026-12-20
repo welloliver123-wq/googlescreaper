@@ -1,7 +1,5 @@
 "use strict";
 (()=>{
-  // A versão local usa a mesma caixa de entrada protegida que a versão web.
-  const base=document.body.dataset.area?location.origin:"https://googlescreaper.vercel.app";
   function phone(value,international=false){
     const raw=String(value||"").replace(/^'/,"").trim();
     if(!/^\+?[\d\s().-]+$/.test(raw))return "";
@@ -15,7 +13,7 @@
   }
   function conversation(value,international=false){
     const n=phone(value,international);
-    return n?base+"/conversas#tel="+n:"";
+    return n?"https://wa.me/"+n:"";
   }
   function whatsappURL(value,fallback=""){
     let u;
@@ -25,9 +23,9 @@
     if(u.protocol!=="whatsapp:"&&!["wa.me","www.wa.me","api.whatsapp.com","web.whatsapp.com","whatsapp.com","www.whatsapp.com"].includes(host))return "";
     const part=/^\/(\+?\d{8,15})\/?$/.exec(u.pathname)?.[1];
     const n=u.searchParams.get("phone")||part;
-    if(n)return conversation(n,true)||base+"/conversas";
+    if(n)return conversation(n,true)||"https://web.whatsapp.com/";
     if(u.protocol==="whatsapp:"||/^(www\.)?wa\.me$/.test(host)||/^\/send\/?$/.test(u.pathname)||host==="web.whatsapp.com")
-      return conversation(fallback)||base+"/conversas";
+      return conversation(fallback)||"https://web.whatsapp.com/";
     return "";
   }
   window.contactLinks={conversation,whatsappURL};

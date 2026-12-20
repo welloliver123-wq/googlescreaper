@@ -80,9 +80,8 @@ function hosted({base,site,endpoint,remote,createChannel=(folder,q)=>new Channel
       return pair(p.code);
     }
     const a=session.account;
-    const read=["status","chats","messages","chatInfo","picture","avatar","audio","get","list"].includes(p.op);
-    // O envio de anexo ainda precisa validar a conta depois da conversão.
-    const finalCheck=["reply","sendAttachment","activate"].includes(p.op);
+    const read=["status","get","list","lists","contacts","history","entry"].includes(p.op);
+    const finalCheck=p.op==="activate";
     await authorize(a,(!finalCheck&&!read)||(p.qr===true&&a.wa.status==="qr"));
     if(closing||!a.enabled||session.expires<=now()||req.socket.destroyed)throw error(401);
     if(p.op==="connect")ensure(space(a),"Os cinco números disponíveis já estão em uso. Fale com o administrador.");
@@ -124,8 +123,7 @@ function hosted({base,site,endpoint,remote,createChannel=(folder,q)=>new Channel
       tasks.push(queue.tick({
         sender:()=>a.enabled&&wa.status==="ready"?wa.number:null,
         check:()=>authorize(a,true),
-        send:(...args)=>wa.send(...args),
-        receipt:data=>remote("receipt",{key:a.key,...data})
+        send:(...args)=>wa.send(...args)
       },now()).catch(()=>queue.pauseAll()));
     }
     await Promise.all(tasks);

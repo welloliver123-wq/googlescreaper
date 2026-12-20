@@ -1,0 +1,14 @@
+.bookDialog{margin:auto;padding:0;width:min(450px,94vw);border:0;border-radius:18px;box-shadow:0 18px 80px #11213b40;color:#142540;background:white;font:14px/1.5 "Segoe UI",system-ui,sans-serif}
+.bookDialog::backdrop{background:#11213b70;backdrop-filter:blur(2px)}
+.bookDialog form{display:grid;gap:15px;padding:24px;margin:0}
+.bookDialog h2,.bookDialog p{margin:0;font-size:21px;letter-spacing:-.45px}
+.bookDialog p{font-size:14px;color:#617289;overflow-wrap:anywhere}
+.bookDialog label{display:block;font-weight:600;color:#35465d;font-size:13px}
+.bookDialog [hidden],.bookDialog output:empty{display:none!important}
+.bookDialog input,.bookDialog select{display:block;box-sizing:border-box;font:inherit;font-weight:400;width:100%;min-width:0;border-radius:10px;border:1px solid #cad6e6;background:#fff;color:#152944;padding:10px 12px;margin:5px 0 0}
+.bookDialog small{font-size:13px;color:#617289}
+.bookDialog output{color:#a23b28}
+.bookDialog form>div{display:flex;justify-content:flex-end;gap:10px}
+.bookDialog form button{border:1px solid #e1e6ef;border-radius:10px;padding:10px 16px;font:inherit;font-weight:600;background:#fff;color:#435471;cursor:pointer}
+.bookDialog form button[type=submit]{background:#155dc9;color:white;border-color:#155dc9}
+.bookDialog form button:disabled{opacity:.55;cursor:wait}

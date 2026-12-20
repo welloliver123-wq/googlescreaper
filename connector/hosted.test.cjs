@@ -37,9 +37,7 @@ async function harness(t){
     browsers.set(user,wa);
     wa.start=function(){
       if(this.client)return this.summary(true);
-      this.client={destroy:async()=>{},logout:async()=>{},getChats:async()=>[{
-        id:{_serialized:"1@lid"},name:"Agenda "+user,timestamp:1
-      }]};
+      this.client={destroy:async()=>{},logout:async()=>{}};
       this.qr="QR fictício "+user;
       this.status="qr";
       if(fs.existsSync(path.join(folder,"linked")))this.scan();
@@ -103,7 +101,7 @@ test("HTTP recusa origem, domínio, protocolo e token inválidos e não reutiliz
   await advance(96000);
   assert.equal((await request({op:"status"},grant.token)).code,401);
 });
-test("Cinco perfis com QR, agendas, notas e campanhas separadas, limite e reinício",async t=>{
+test("Cinco perfis com QR, listas e campanhas separadas, limite e reinício",async t=>{
   const {request,pair,users,active,browsers,restart,audit,advance}=await harness(t);
   const grants=await Promise.all(users.map(pair));
   assert.equal(new Set(grants.map(g=>g.profile)).size,6);
@@ -117,14 +115,15 @@ test("Cinco perfis com QR, agendas, notas e campanhas separadas, limite e reiní
   }
   assert.equal(results[5].code,422);
   assert.equal(browsers.get(users[5]).client,undefined);
-  const params=i=>({sender:"550000"+i,id:"1@lid"});
+  const ids=[];
   for(let i=0;i<5;i++){
-    assert.equal((await call(i,"chats",params(i))).data[0].name,"Agenda "+users[i]);
-    assert.equal((await call(i,"note",{...params(i),text:"Nota "+i})).code,200);
+    const result=await call(i,"manageList",{action:"new",title:"Lista "+i,people:[{name:"Lead "+i,phone:"1190000000"+i}]});
+    assert.equal(result.code,200);ids.push(result.data.id);
+    assert.equal((await call(i,"chats")).code,422);
     const draft={title:"Plano "+i,tags:[],stage:"",messages:["Teste"],people:[],delay:60,batch:2};
     assert.equal((await call(i,"draft",{data:draft})).code,200);
   }
-  assert.equal((await call(1,"chats",params(0))).code,422);
+  assert.equal((await call(1,"contacts",{id:ids[0]})).code,422);
   const campaign=(await call(0,"list")).data[0].id;
   assert.equal((await call(1,"get",{id:campaign})).code,422);
   await restart();
@@ -132,12 +131,13 @@ test("Cinco perfis com QR, agendas, notas e campanhas separadas, limite e reiní
   assert.equal((await call(0,"status")).code,401);
   for(let i=0;i<5;i++){
     grants[i]=await pair(users[i]);
-    const notes=(await call(i,"chatInfo",params(i))).data.notes;
-    assert.deepEqual(notes.map(n=>n.text),["Nota "+i]);
+    assert.deepEqual((await call(i,"lists")).data.map(l=>l.title),["Lista "+i]);
+    assert.deepEqual((await call(i,"contacts",{id:ids[i]})).data.people.map(c=>c.name),["Lead "+i]);
+    assert.equal((await call(i,"history")).data.count,0);
     assert.deepEqual((await call(i,"list")).data.map(c=>c.title),["Plano "+i]);
   }
   active.delete(users[0]);await advance(9000);
-  assert.equal((await call(0,"chats",params(0))).code,401);
+  assert.equal((await call(0,"history")).code,401);
   assert.equal(browsers.get(users[0]).client,null);
   grants[5]=await pair(users[5]);
   assert.equal((await call(5,"connect")).code,200);
@@ -155,8 +155,8 @@ test("Sem navegador ativo a sessão persiste, a fila respeita o prazo e não env
   }
   const data={title:"Agenda",sender:"5500000",consent:true,tags:[],stage:"",delay:60,batch:2,messages:["Teste"],
     people:[{name:"A",company:"Demo A",phone:"5511900000001"},{name:"B",company:"Demo B",phone:"5511900000002"}]};
-  assert.equal((await request({op:"activate",data},b.token)).code,422);
-  assert.equal((await request({op:"activate",data},a.token)).code,200);
+  assert.equal((await request({op:"activate",sender:data.sender,data},b.token)).code,422);
+  assert.equal((await request({op:"activate",sender:data.sender,data},a.token)).code,200);
   await advance(120000);
   assert.deepEqual(sent,[0]);
   assert.equal((await request({op:"status"},a.token)).code,401);
@@ -165,4 +165,7 @@ test("Sem navegador ativo a sessão persiste, a fila respeita o prazo e não env
   const next=await pair(users[0]);
   assert.equal((await request({op:"status"},next.token)).data.status,"ready");
   assert.equal((await request({op:"list"},next.token)).data[0].status,"paused");
+  assert.equal((await request({op:"history"},next.token)).data.totals.sent,1);
+  const other=await pair(users[1]);
+  assert.equal((await request({op:"history"},other.token)).data.count,0);
 });

@@ -1,5 +1,4 @@
 "use strict";
-const operation=require("./operations.cjs");
 const http=require("node:http");
 const {spawn}=require("node:child_process");
 const readline=require("node:readline");
@@ -72,7 +71,7 @@ async function dispatch(req,p){
   if(p.op==="pair")return pair(p.code);
   const s=sessions.get(req.headers["x-channel"]);
   if(!s||s.expires<Date.now())throw Object.assign(Error("unauthorized"),{status:401});
-  return operation(req,p,s.account,remote);
+  return require("./operations.cjs")(req,p,s.account,remote);
 }
 const server=http.createServer(async(req,res)=>{
   const reply=(status,data)=>{res.writeHead(status,{"Content-Type":"application/json","Cache-Control":"no-store","X-Content-Type-Options":"nosniff"});res.end(JSON.stringify(data));};
@@ -110,8 +109,7 @@ setInterval(()=>{
     queue.tick({
       sender:()=>wa.status==="ready"?wa.number:null,
       check:()=>remote("check",{key:a.key}),
-      send:(...args)=>wa.send(...args),
-      receipt:data=>remote("receipt",{key:a.key,...data})
+      send:(...args)=>wa.send(...args)
     }).catch(()=>queue.pauseAll());
   }
 },1500);

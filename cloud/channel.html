@@ -8,8 +8,7 @@
 <link rel="icon" href="/app/img/favicon.png">
 <link rel="stylesheet" href="/admin.css">
 <link rel="stylesheet" href="/channel.css">
-<script src="/pictures.js" defer></script>
-<script src="/composer.js" defer></script>
+<script src="/book.js" defer></script>
 <script src="/channel.js" defer></script>
 </head>
 <body>
@@ -25,8 +24,8 @@
   <section id="conexao" hidden>
     <div class="box connectCard">
       <div><div class="connectionBadge"><i data-ic="link"></i></div>
-        <h2>Conectar o WhatsApp</h2>
-        <p>Use o celular da conta que você quer vincular a este perfil da plataforma.</p>
+        <h2>Conectar para disparos</h2>
+        <p>Use seu celular para vincular o número de envio. Responda aos clientes pelo seu próprio WhatsApp.</p>
         <ol class="directions">
           <li>Abra o WhatsApp no celular.</li>
           <li>Em Configurações ou no menu ⋮, toque em <b>Dispositivos conectados</b>.</li>
@@ -34,7 +33,7 @@
         </ol>
         <button class="primary" id="connect"><i data-ic="qr"></i>Gerar QR Code</button>
         <button class="secondary" id="disconnect" hidden>Desconectar</button>
-        <a class="secondary" id="inbox" hidden href="/conversas">Abrir conversas</a>
+        <a class="secondary" id="inbox" hidden href="/disparo">Abrir disparos</a>
       </div>
       <div class="qrPanel"><div id="qrEmpty"><i data-ic="qr"></i></div>
         <img id="qr" alt="Código de conexão do WhatsApp" hidden width="280" height="280">
@@ -51,81 +50,20 @@
       <article class="metric"><span>Enviadas</span><b id="sent">0</b><i data-ic="check"></i></article>
       <article class="metric"><span>Rascunhos</span><b id="drafts">0</b><i data-ic="edit"></i></article>
     </div>
-    <div class="box"><div class="controls"><h2>Minhas campanhas</h2>
+    <div class="box"><div class="controls"><h2>Minhas campanhas</h2><a href="/crm">Histórico de envios ↗</a>
       <div class="search"><i data-ic="search"></i><input type="search" id="find" placeholder="Buscar campanha" aria-label="Buscar campanha"></div></div>
       <div id="campaigns"></div>
     </div>
     <p class="tip">Mantenha este Windows ligado e o conector em execução. Os lotes seguintes precisam de liberação manual. Uma pausa preserva o progresso.</p>
   </section>
-  <section id="conversas" hidden>
-    <div id="leadStatus" class="leadStatus" hidden role="status"></div>
-    <div class="box chats">
-      <div class="listPane">
-        <div class="search"><i data-ic="search"></i><input id="chatFind" type="search" placeholder="Buscar conversa" aria-label="Buscar conversa"></div>
-        <div class="threadFilters"><button data-thread="open" aria-pressed="true">Abertas</button><button data-thread="unread">Não lidas</button><button data-thread="waiting">Sem resposta</button><button data-thread="closed">Finalizadas</button></div>
-        <div id="threads"></div>
-      </div>
-      <div class="chatPane">
-        <div class="chatTitle"><button id="back" class="quiet">Voltar</button>
-          <span id="chatAvatar" class="avatar" hidden></span>
-          <div class="stretch"><strong id="chatTitle">Selecione uma conversa</strong><small id="phone"></small></div>
-          <button class="secondary" id="crmAction" hidden><i data-ic="users"></i>CRM</button>
-          <button class="finish" id="finish" hidden>Finalizar</button>
-        </div>
-        <div id="messages"><p class="center">Abra uma conversa individual para ver as mensagens recentes.</p></div>
-        <div id="delivery" hidden role="status"></div>
-        <div class="composeTabs" id="modes" hidden><button id="writeChat" aria-pressed="true">Responder</button><button id="noteMode">Notas internas</button><small id="inputHint">Enter envia · Shift+Enter pula linha</small></div>
-        <form id="answer" hidden>
-          <button id="bolt" type="button" title="Ações rápidas" aria-label="Ações rápidas"><i data-ic="bolt"></i></button>
-          <button id="attachChat" type="button" class="tool" title="Anexar imagem ou documento" aria-label="Anexar imagem ou documento"><i data-ic="clip"></i></button>
-          <input id="chatFile" type="file" hidden accept=".png,.jpg,.jpeg,.webp,.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.csv,.txt,.odt,.ods,.odp">
-          <textarea id="reply" rows="2" maxlength="3500" aria-label="Resposta" aria-describedby="inputHint" placeholder="Digite uma mensagem ou / para ações" required></textarea>
-          <button id="recordVoice" type="button" class="tool" title="Gravar áudio" aria-label="Gravar áudio"><i data-ic="mic"></i></button>
-          <button class="primary" id="sendReply" aria-label="Enviar"><i data-ic="send"></i>Enviar</button>
-        </form>
-      </div>
-    </div>
-  </section>
 </main>
-<dialog id="attachmentDialog" aria-labelledby="uploadTitle">
-  <div class="uploadHeader">
-    <div class="stretch"><h2 id="uploadTitle">Enviar anexo</h2><p id="uploadTo"></p></div>
-    <button class="quiet" id="closeUpload" aria-label="Fechar prévia"><i data-ic="x"></i></button>
-  </div>
-  <div class="uploadBody">
-    <div id="recording" hidden>
-      <div class="recordClock"><span class="recordDot"></span><strong id="elapsed">00:00</strong><span> / 05:00</span></div>
-      <p id="recordStatus" role="status"></p>
-      <div class="recordControls">
-        <button class="secondary" id="pauseVoice">Pausar</button>
-        <button class="dark" id="stopVoice"><i data-ic="stop"></i>Parar e revisar</button>
-      </div>
-    </div>
-    <div id="uploadPreview" hidden></div>
-    <div id="uploadDetails" hidden>
-      <i data-ic="file"></i><div class="stretch"><strong id="uploadName"></strong><small id="uploadSize"></small></div>
-    </div>
-    <label id="captionField" hidden>Legenda opcional<textarea id="uploadCaption" rows="2" maxlength="1024" placeholder="Escreva uma legenda…"></textarea></label>
-    <p id="uploadInfo" role="status"></p>
-    <p id="uploadError" role="alert" hidden></p>
-  </div>
-  <div class="uploadFoot">
-    <button class="quiet" id="cancelUpload">Cancelar</button>
-    <button id="restartVoice" class="secondary" hidden>Gravar de novo</button>
-    <button id="sendUpload" class="primary" disabled><i data-ic="send"></i><span>Enviar</span></button>
-  </div>
-</dialog>
-<dialog id="photoDialog" aria-label="Imagem da conversa">
-  <button id="closePhoto" aria-label="Fechar imagem"><i data-ic="x"></i></button>
-  <img id="largePhoto" alt="Imagem ampliada">
-</dialog>
 <dialog id="wizard" aria-labelledby="wizardTitle">
  <div class="wizard">
   <div class="wizardTop"><i data-ic="send"></i><div class="stretch"><h2 id="wizardTitle">Nova campanha</h2><p id="progress"></p></div>
    <button id="draft" class="secondary">Rascunho</button><button id="activate" class="dark"><i data-ic="save"></i>Salvar e ativar</button><button id="close" aria-label="Fechar" class="quiet"><i data-ic="x"></i></button>
   </div>
   <nav class="steps" aria-label="Etapas da campanha">
-    <button><i data-ic="chat"></i>Mensagem</button><button><i data-ic="users"></i>Destinatários</button><button><i data-ic="link"></i>WhatsApp</button><button><i data-ic="gear"></i>Configuração</button><button><i data-ic="bolt"></i>Ações</button>
+    <button><i data-ic="chat"></i>Mensagem</button><button><i data-ic="users"></i>Destinatários</button><button><i data-ic="link"></i>WhatsApp</button><button><i data-ic="gear"></i>Configuração</button><button><i data-ic="check"></i>Revisão</button>
   </nav>
   <div class="wizardBody" id="wizardBody">
    <section class="step">
@@ -143,9 +81,10 @@
     </div>
    </section>
    <section class="step" hidden>
-    <div class="line"><b>Selecionar contatos do CRM</b><span id="selected"></span></div>
-    <input id="leadSearch" type="search" placeholder="Buscar empresa, nome ou etiqueta" aria-label="Buscar contatos">
-    <div class="pair"><select id="source" aria-label="Lista de origem"><option value="">Todas as listas</option></select><select id="leadStage" aria-label="Etapa do funil"><option value="">Todas as etapas</option></select></div>
+    <div class="line"><b>Minhas listas</b><span id="selected"></span></div>
+    <div class="pair"><select id="source" aria-label="Lista de origem"><option value="">Escolha uma lista</option></select>
+    <input id="leadSearch" type="search" placeholder="Buscar nome ou telefone" aria-label="Buscar contatos"></div>
+    <p id="available"></p>
     <div class="line"><button class="secondary" id="selectAll">Adicionar filtrados</button><button class="quiet" id="clear">Limpar seleção</button></div>
     <div class="pick" id="people"></div>
     <h3>Lista personalizada de números</h3>
@@ -177,10 +116,9 @@
     <p>Horário de Brasília. Deixe em branco para iniciar após a confirmação, respeitando os horários permitidos.</p>
    </section>
    <section class="step" hidden>
-    <h3>Ações após cada envio confirmado pelo WhatsApp</h3>
-    <div class="action"><label class="toggle"><input id="createLead" type="checkbox">Criar lead no CRM se ainda não existir</label></div>
-    <div class="action"><label class="toggle"><input id="moveLead" type="checkbox">Mover etapa após o envio</label><select id="dest" hidden aria-label="Etapa de destino"></select></div>
-    <div class="action"><label>Adicionar etiquetas<input id="tags" maxlength="350" placeholder="Separe as etiquetas por vírgulas"></label><div id="tagChoices" class="row"></div></div>
+    <h3>Confira antes de enviar</h3>
+    <div class="preview" id="sample"></div>
+    <p>O CRM registra automaticamente cada tentativa, a mensagem e o resultado. Para responder, use o seu WhatsApp.</p>
     <div class="soft"><b>Revisão da campanha</b><p id="review"></p></div>
    </section>
   </div>
@@ -189,9 +127,5 @@
  </div>
 </dialog>
 <dialog id="detail" aria-label="Resumo da campanha"><div class="line"><h2>Resumo da campanha</h2><button class="quiet" id="endDetail">Fechar</button></div><div id="report"></div></dialog>
-<dialog id="actions" aria-labelledby="actionTitle">
-  <div class="line"><h2 id="actionTitle">Ações rápidas</h2><button id="closeActions" class="quiet" aria-label="Fechar ações"><i data-ic="x"></i></button></div>
-  <div id="actionContent"></div><p role="status" id="actionError"></p>
-</dialog>
 </body>
 </html>

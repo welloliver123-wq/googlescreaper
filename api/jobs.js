@@ -44,24 +44,13 @@ async function handler(req,res) {
   }
   if (query.crm !== undefined) {
     if (!token) return fail(res,401,"Entre para continuar.");
-    const action=query.crm;
-    const read=method==="GET" && ["list","history"].includes(action);
-    const write=method==="POST" && ["create","update","move","archive","restore","import"].includes(action);
-    if (!read && !write) return fail(res,405,"Operação inválida.");
-    const params={};
-    const source=read?query:req.body;
-    const keys=read?["id","after"]:["id","revision","job","indexes","stage","company","contact","phone",
-      "email","address","category","website","amount","next_action","follow_up","note"];
-    for (const k of keys) if(Object.hasOwn(source,k)) params[k]=source[k];
-    const r=await send("/rest/v1/rpc/maps_crm",{action,params},token);
+    // Somente leitura para copiar os contatos antigos para Minhas listas.
+    if(method!=="GET"||query.crm!=="list")return fail(res,405,"Operação indisponível.");
+    const params=query.after?{after:query.after}:{};
+    const r=await send("/rest/v1/rpc/maps_crm",{action:"list",params},token);
     if(!r.ok){
-      const duplicate=r.status===409 && (await r.json().catch(()=>({}))).message==="duplicate";
-      const messages={
-        401:"Entre novamente.",403:"Acesso suspenso ou vencido.",404:"Pesquisa ou negociação indisponível.",
-        409:duplicate?"Esta empresa já está no CRM. Confira também os arquivados.":"Outra alteração foi salva. Atualize o CRM antes de continuar.",
-        422:"Confira os campos, o valor, a data e o endereço do site.",429:"Aguarde e tente novamente."
-      };
-      return fail(res,messages[r.status]?r.status:502,messages[r.status]||"O CRM está indisponível. Tente novamente.");
+      const messages={401:"Entre novamente.",403:"Acesso suspenso ou vencido.",422:"Confira o filtro.",429:"Aguarde e tente novamente."};
+      return fail(res,messages[r.status]?r.status:502,messages[r.status]||"Os contatos anteriores estão indisponíveis.");
     }
     return res.status(200).json(await r.json());
   }

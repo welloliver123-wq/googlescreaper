@@ -3,12 +3,17 @@
   "buildCommand": "node cloud/build.js",
   "outputDirectory": "public",
   "rewrites": [
-    { "source": "/disparo", "destination": "/channel.html" },
-    { "source": "/conversas", "destination": "/channel.html" },
-    { "source": "/conexao", "destination": "/channel.html" },
+    {
+      "source": "/disparo",
+      "destination": "/channel.html"
+    },
+    {
+      "source": "/conexao",
+      "destination": "/channel.html"
+    },
     {
       "source": "/crm",
-      "destination": "/crm.html"
+      "destination": "/hub.html"
     },
     {
       "source": "/admin",
@@ -17,6 +22,10 @@
     {
       "source": "/painel",
       "destination": "/painel.html"
+    },
+    {
+      "source": "/listas",
+      "destination": "/hub.html"
     }
   ],
   "headers": [
@@ -44,15 +53,13 @@
           "value": "default-src 'none'; script-src 'self' https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com; font-src https://fonts.gstatic.com; img-src 'self' data: https://tile.openstreetmap.org https://cdnjs.cloudflare.com; media-src data:; connect-src 'self' http://127.0.0.1:8794 https://nominatim.openstreetmap.org; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
         }
       ]
-    },
+    }
+  ],
+  "redirects": [
     {
       "source": "/conversas",
-      "headers": [
-        {
-          "key": "Permissions-Policy",
-          "value": "camera=(), microphone=(self), geolocation=()"
-        }
-      ]
+      "destination": "/disparo",
+      "permanent": false
     }
   ]
 }

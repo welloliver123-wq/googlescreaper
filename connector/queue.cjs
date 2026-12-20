@@ -39,7 +39,6 @@ function validate(p,active){
 class Queue{
   constructor(file){
     this.db=new DatabaseSync(file);
-    this.db.exec("create table if not exists chat_info(account text,chat text,closed integer default 0,notes text default '[]',primary key(account,chat));create table if not exists snippets(account text,id text,body text,primary key(account,id))");
     this.db.exec("create table if not exists campaigns(id text primary key, data text not null);create table if not exists denied(phone text primary key);");
     this.records=new Map();
     this.next=0;
@@ -50,32 +49,6 @@ class Queue{
       for(const r of c.log)if(r.status==="sending")r.status="unknown";
       this.put(c);
     }
-  }
-  info(account,id){
-    const row=this.db.prepare("select * from chat_info where account=? and chat=?").get(account,id);
-    return {closed:row?.closed||0,notes:JSON.parse(row?.notes||"[]")};
-  }
-  annotate(account,id,action,text){
-    ensure(account&&/^\d+@(c\.us|lid)$/.test(id));
-    const data=this.info(account,id);
-    if(action==="note"){
-      ensure(typeof text==="string"&&text.trim()&&text.length<=1500,"A nota precisa ter de 1 a 1.500 caracteres.");
-      data.notes.unshift({at:Date.now(),text:text.trim()});
-    }else data.closed=action==="finish"?Date.now():0;
-    this.db.prepare("insert or replace into chat_info values (?,?,?,?)").run(account,id,data.closed,JSON.stringify(data.notes));
-    return data;
-  }
-  snippets(account,text,remove){
-    ensure(account);
-    if(remove!==undefined){
-      ensure(typeof remove==="string"&&remove.length===36);
-      this.db.prepare("delete from snippets where account=? and id=?").run(account,remove);
-    }
-    if(text!==undefined){
-      ensure(typeof text==="string"&&text.trim()&&text.length<=3500);
-      this.db.prepare("insert into snippets values(?,?,?)").run(account,randomUUID(),text.trim());
-    }
-    return this.db.prepare("select id,body from snippets where account=? order by rowid desc limit 100").all(account);
   }
   put(c){
     this.db.prepare("insert or replace into campaigns(id,data) values(?,?)").run(c.id,JSON.stringify(c));
@@ -88,7 +61,7 @@ class Queue{
     return [...this.records.values()].sort((a,b)=>b.created-a.created).map(c=>({
       id:c.id,title:c.title,status:c.status,count:c.people.length,delay:c.delay,batch:c.batch,next:c.next,
       sent:c.log.filter(l=>l.status==="sent").length,processed:c.log.length,scheduled:c.start,
-      pendingCRM:c.log.filter(l=>l.pending).length,revision:c.revision
+      revision:c.revision
     }));
   }
   save(p,active,sender){
@@ -117,16 +90,6 @@ class Queue{
     this.busy=true;
     try{
       for(const c of this.records.values()){
-        const pending=c.log.find(r=>r.pending&&(!r.retry||now>=r.retry));
-        if(pending){
-          const r=c.people[pending.index];
-          try{
-            await io.receipt({ref:pending.ref,name:r.company||r.name,phone:r.phone,lead:r.lead||"",stage:c.stage,
-              create:!!c.create,tags:c.tags,campaign:c.title});
-            pending.pending=false;
-          }catch{pending.retry=now+60000;}
-          this.put(c);
-        }
         if(c.status!=="running"||now<c.next||now<this.next||!hours(c,now))continue;
         if(!io.sender()||c.sender!==io.sender()){this.control(c.id,"pause");continue;}
         if(c.log.length>=c.people.length){c.status="done";this.put(c);continue;}
@@ -141,7 +104,7 @@ class Queue{
           const result=await io.send(r.phone,personalize(c.messages[i%c.messages.length],r),c.media,
             ()=>c.status==="running"&&io.sender()===c.sender&&!this.blocked(r.phone));
           line.status=result;
-          line.pending=result==="sent"&&!!(r.lead||c.create||c.stage||c.tags.length);
+          line.finished=Date.now();
         }catch{
           line.status="unknown";if(c.status==="running")c.status="paused";
         }
